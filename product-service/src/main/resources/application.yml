@@ -9,3 +9,6 @@ crawler:
   python:
     path: ${PYTHON_PATH:python3}
   timeout-seconds: 30
+
+anthropic:
+  api-key: ${ANTHROPIC_API_KEY:}
