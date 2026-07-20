@@ -74,3 +74,8 @@ payment:
 ocr:
   kakao:
     app-key: ${OCR_KAKAO_APP_KEY:}
+
+toss:
+  payment:
+    secret-key: ${TOSS_PAYMENT_SECRET_KEY:test_sk_placeholder}
+    base-url: https://api.tosspayments.com
