@@ -1,7 +1,5 @@
 package com.payment.authservice.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.payment.authservice.client.KakaoApiClient;
 import com.payment.authservice.dto.FriendResponse;
 import com.payment.authservice.dto.KakaoFriendsResponse;
@@ -13,6 +11,7 @@ import com.payment.authservice.dto.SettlementMessageResponse.PersonSettlement;
 import com.payment.authservice.dto.SettlementRequest;
 import com.payment.authservice.dto.SettlementResult;
 import com.payment.authservice.dto.SettlementResult.PaymentBreakdown;
+import com.payment.authservice.notification.KakaoTextTemplate;
 import com.payment.authservice.repository.MemberRepository;
 import com.payment.common.domain.Member;
 import com.payment.common.exception.CustomErrorCode;
@@ -34,7 +33,7 @@ public class SettlementService {
 
     private final KakaoApiClient kakaoApiClient;
     private final MemberRepository memberRepository;
-    private final ObjectMapper objectMapper;
+    private final KakaoTextTemplate kakaoTextTemplate;
 
     @Transactional(readOnly = true)
     public SettlementMessageResponse calculateAndSendSettlement(Long memberId, SettlementRequest request) {
@@ -151,7 +150,7 @@ public class SettlementService {
         for (String uuid : receiverUuids) {
             try {
                 String message = buildSettlementMessage(senderName, uuid, result, uuidToNickname);
-                String templateObject = buildTemplateObject(message);
+                String templateObject = kakaoTextTemplate.build(message);
 
                 KakaoMessageResponse response = kakaoApiClient.sendMessage(
                     "Bearer " + kakaoAccessToken,
@@ -209,21 +208,5 @@ public class SettlementService {
         sb.append(String.format("\n보낸 사람: %s", senderName));
 
         return sb.toString();
-    }
-
-    private String buildTemplateObject(String message) {
-        try {
-            Map<String, Object> template = new HashMap<>();
-            template.put("object_type", "text");
-            template.put("text", message);
-            template.put("link", Map.of(
-                "web_url", "https://nanugi.com",
-                "mobile_web_url", "https://nanugi.com"
-            ));
-
-            return objectMapper.writeValueAsString(template);
-        } catch (JsonProcessingException e) {
-            throw new CustomException(CustomErrorCode.INTERNAL_SERVER_ERROR, "메시지 생성에 실패했습니다.");
-        }
     }
 }

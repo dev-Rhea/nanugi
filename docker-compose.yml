@@ -70,10 +70,13 @@ services:
       BILLING_KEY_SECRET: ${BILLING_KEY_SECRET:?BILLING_KEY_SECRET 환경변수가 필요합니다. .env.example 참고}
       KAKAO_CLIENT_ID: ${KAKAO_CLIENT_ID:-local-dev-kakao-client-id}
       KAKAO_REDIRECT_URI: ${KAKAO_REDIRECT_URI:-http://localhost:3000/oauth/callback}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     depends_on:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      kafka:
         condition: service_healthy
 
   product-service:

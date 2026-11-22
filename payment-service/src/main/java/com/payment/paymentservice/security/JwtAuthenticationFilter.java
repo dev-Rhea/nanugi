@@ -1,5 +1,6 @@
 package com.payment.paymentservice.security;
 
+import com.payment.common.domain.Role;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -33,12 +34,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         if (StringUtils.hasText(token) && jwtProvider.validateToken(token)) {
             Long memberId = jwtProvider.getMemberIdFromToken(token);
+            Role role = jwtProvider.getRoleFromToken(token);
 
             UsernamePasswordAuthenticationToken authentication =
                 new UsernamePasswordAuthenticationToken(
                     memberId,
                     null,
-                    List.of(new SimpleGrantedAuthority("ROLE_USER"))
+                    List.of(new SimpleGrantedAuthority("ROLE_" + role.name()))
                 );
 
             SecurityContextHolder.getContext().setAuthentication(authentication);

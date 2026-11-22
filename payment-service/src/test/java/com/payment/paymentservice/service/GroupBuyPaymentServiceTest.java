@@ -1,6 +1,7 @@
 package com.payment.paymentservice.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -14,6 +15,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.payment.common.domain.PaymentEventOutbox;
 import com.payment.common.domain.PaymentEventOutbox.PaymentEventType;
+import com.payment.common.exception.CustomException;
 import com.payment.paymentservice.domain.PaymentBatchItem;
 import com.payment.paymentservice.dto.request.BatchPaymentRequest;
 import com.payment.paymentservice.dto.request.BatchPaymentRequest.ParticipantPaymentInfo;
@@ -31,7 +33,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.Job;
+import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.launch.JobLauncher;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
@@ -93,6 +97,20 @@ class GroupBuyPaymentServiceTest {
         org.mockito.Mockito.lenient()
             .when(paymentBatchItemRepository.findByGroupBuyIdAndParticipantId(anyLong(), anyLong()))
             .thenReturn(Optional.empty());
+        givenJobFinishesWith(BatchStatus.COMPLETED);
+    }
+
+    @Test
+    void Job이_실패로_끝나면_예외를_던지고_성공_이벤트를_내지_않는다() {
+        // Job 실패(인프라 오류 등)는 jobLauncher가 예외 없이 FAILED 실행으로 돌려준다.
+        // 예외로 바꿔야 Kafka 리스너가 재시도하고, 재시작된 Job이 PENDING 항목만 이어서 처리한다.
+        givenJobFinishesWith(BatchStatus.FAILED);
+
+        assertThatThrownBy(() -> service.processBatchPayment(sampleRequest()))
+            .isInstanceOf(CustomException.class)
+            .hasMessageContaining("groupBuyId=100");
+
+        verify(kafkaTemplate, never()).send(anyString(), anyString(), any());
     }
 
     @Test
@@ -164,6 +182,16 @@ class GroupBuyPaymentServiceTest {
         boolean result = service.sendFromOutbox(outbox);
 
         assertThat(result).isTrue();
+    }
+
+    private void givenJobFinishesWith(BatchStatus status) {
+        try {
+            JobExecution execution = mock(JobExecution.class);
+            org.mockito.Mockito.lenient().when(execution.getStatus()).thenReturn(status);
+            org.mockito.Mockito.lenient().when(jobLauncher.run(any(), any())).thenReturn(execution);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private void stubKafkaSend(CompletableFuture<SendResult<String, Object>> future) {

@@ -41,6 +41,11 @@ kafka:
     group-buy-delivery-complete: group-buy.delivery.complete
     group-buy-shipping-started: group-buy.shipping.started
     group-buy-shipping-info-complete: group-buy.shipping-info.complete
+    group-buy-payment-request: group-buy.payment.request
+  consumer:
+    retry-interval-ms: 0
+    max-retries: 0
+    auto-startup: false  # 테스트 컨텍스트에서는 브로커에 붙지 않는다
   producer:
     retries: 3
     retry-backoff-ms: 1000

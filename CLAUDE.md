@@ -50,13 +50,20 @@ Nanugi는 공동 구매와 소셜 정산을 돕는 MSA 기반 결제·정산 플
 - `:product-service`: 외부 상품 링크 크롤링(Python 스크립트 호출)
 - `:analysis-service`: 정산·공동 구매·지출 분석 API
 
-별도의 notification-service 모듈은 없습니다. 알림 이벤트 발행과 재시도는 payment-service가 담당합니다.
+별도의 notification-service 모듈은 없습니다. 알림 이벤트 발행과 재시도는 payment-service가, 카카오 메시지 발송(정산 요청·재촉 토픽 구독)은 방장의 카카오 토큰을 가진 auth-service가 담당합니다.
+
+## 이벤트 흐름
+- 공동구매 결제: order-service 확정(커밋 후 발행) → `group-buy.payment.request` → payment-service `GroupBuyPaymentRequestConsumer`가 일괄 결제 → 전건 성공 시 `group-buy.payment.success` → order-service가 PAID 전이. 이벤트에는 빌링키를 싣지 않고, payment-service가 participantId로 DB에서 읽습니다. 커밋 직후 발행 실패는 아직 Outbox로 보존되지 않습니다.
+- 카카오 알림 중복 방지: 정산 알림 이벤트의 `eventId`와 참가자 uuid로 Redis에 발송 기록을 SETNX로 남깁니다(7일). Redis 장애 시에는 누락보다 중복이 낫다고 보고 그대로 보냅니다.
+- 카카오 알림 링크: `{app.base-url}/settlement/{shareToken}` (공동구매의 `/group-buy/{shareToken}`과 같은 규칙). 프론트엔드 라우트가 이 경로와 맞아야 합니다.
+- 정산 알림: payment-service → `settlement.notification` / `settlement.reminder` → auth-service `SettlementNotificationConsumer`가 참가자별 카카오 메시지 발송
+- 컨슈머는 문자열로 받아 리스너에서 역직렬화합니다. 해석할 수 없는 메시지는 `InvalidEventPayloadException`으로 재시도 없이 넘기고, 그 밖의 실패는 재시도합니다.
 
 ## Key Rules
 1. **금액 타입**: 금액은 `Long`(원 단위) 또는 `BigDecimal`만 사용합니다. `float`/`double`은 금액에 쓰지 않습니다. 평균 인원 같은 통계 값에만 허용합니다.
 2. **이벤트 발행 (현재 구현)**: Kafka로 먼저 발행하고, 발행이 실패하면 Outbox 테이블(`PaymentEventOutbox`, `NotificationOutbox`)에 저장한 뒤 지수 백오프(1, 2, 4분…)로 재발행합니다. DB 커밋과 Outbox 저장을 한 트랜잭션으로 묶는 Transactional Outbox는 **아닙니다**. 커밋 직후 프로세스가 종료되면 이벤트가 유실될 수 있습니다. Transactional Outbox로의 전환은 남은 과제입니다.
 3. **동시성 제어**: 중복 결제·중복 정산을 막기 위해 핵심 트랜잭션에는 Redisson 분산락(`@DistributedLock`)과 JPA `@Version` 낙관적 락을 사용합니다. 요청 단위 멱등성 키(Idempotency Key)는 아직 구현되지 않았습니다.
-4. **보안**: 서비스별 Spring Security와 JWT 필터로 인증합니다. 메서드 단위 인가(`@PreAuthorize`)는 아직 적용되지 않았습니다. 빌링키는 DB에 AES로 암호화해 저장하고, 응답에서는 결제수단 정보를 마스킹합니다. 새 코드에서도 계좌·카드 등 민감 정보를 로그와 응답에 그대로 남기지 않습니다.
+4. **보안**: 서비스별 Spring Security와 JWT 필터로 인증합니다. 액세스 토큰의 `role` 클레임으로 payment-service의 `/api/admin/**`를 ADMIN만 호출하게 막습니다. 메서드 단위 인가(`@PreAuthorize`)는 아직 적용되지 않았습니다. 빌링키는 DB에 AES로 암호화해 저장하고, 응답에서는 결제수단 정보를 마스킹합니다. 새 코드에서도 계좌·카드 등 민감 정보를 로그와 응답에 그대로 남기지 않습니다.
 5. **테스트**: 새 기능과 버그 수정에는 테스트를 함께 작성합니다. 커버리지 측정(JaCoCo)은 아직 설정하지 않았습니다. 처리량 테스트의 측정 조건과 결과는 `docs/throughput-test.md`에 있습니다.
 
 ## Code Style

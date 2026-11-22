@@ -18,6 +18,29 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+  cloud:
+    openfeign:
+      client:
+        config:
+          # 알림 컨슈머가 참가자마다 호출하므로, 응답이 늦어 poll 간격(max.poll.interval.ms)을
+          # 넘기지 않도록 타임아웃을 짧게 둔다.
+          kakaoApiClient:
+            connect-timeout: 3000
+            read-timeout: 5000
+
+kafka:
+  topic:
+    settlement-notification: settlement.notification
+    settlement-reminder: settlement.reminder
+  consumer:
+    retry-interval-ms: 2000
+    max-retries: 3
+
+# 카카오 메시지 링크의 기준 주소. 정산 알림은 {base-url}/settlement/{shareToken} 으로 연결된다.
+app:
+  base-url: ${APP_BASE_URL:https://nanugi.com}
 
 kakao:
   client-id: ${KAKAO_CLIENT_ID}

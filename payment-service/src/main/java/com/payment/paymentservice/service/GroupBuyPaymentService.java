@@ -28,6 +28,7 @@ import java.util.concurrent.TimeoutException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.batch.core.job.Job;
+import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.parameters.InvalidJobParametersException;
 import org.springframework.batch.core.job.parameters.JobParameters;
 import org.springframework.batch.core.job.parameters.JobParametersBuilder;
@@ -107,7 +108,15 @@ public class GroupBuyPaymentService {
             .toJobParameters();
 
         try {
-            jobLauncher.run(batchPaymentJob, jobParameters);
+            JobExecution execution = jobLauncher.run(batchPaymentJob, jobParameters);
+            // Step이 실패해도 jobLauncher는 예외 없이 FAILED 실행을 돌려준다. 성공으로 넘기면
+            // PENDING 항목이 남은 채 끝나므로 예외로 바꿔 호출자(Kafka 리스너)가 재시도하게 한다.
+            // 같은 JobParameters로 다시 실행하면 Spring Batch가 실패한 Job을 재시작한다.
+            if (execution.getStatus().isUnsuccessful()) {
+                throw new CustomException(CustomErrorCode.INTERNAL_SERVER_ERROR,
+                    "Batch payment job finished with status " + execution.getStatus()
+                        + " for groupBuyId=" + groupBuyId);
+            }
         } catch (JobInstanceAlreadyCompleteException e) {
             log.info("Batch payment job already completed for groupBuyId={}, returning current state", groupBuyId);
         } catch (JobExecutionAlreadyRunningException | JobRestartException | InvalidJobParametersException e) {

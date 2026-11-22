@@ -14,6 +14,7 @@ import com.payment.paymentservice.repository.NotificationOutboxRepository;
 import com.payment.paymentservice.repository.SettlementParticipantRepository;
 import com.payment.paymentservice.repository.SettlementRepository;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -87,7 +88,9 @@ public class SettlementEventPublisher {
             .toList();
 
         SettlementNotificationEvent event = SettlementNotificationEvent.builder()
+            .eventId(UUID.randomUUID().toString())
             .settlementId(settlementId)
+            .shareToken(settlement.getShareToken())
             .hostId(settlement.getHost().getId())
             .hostName(settlement.getHost().getNickname())
             .bank(settlement.getReceiverBank() != null ? settlement.getReceiverBank().name() : null)
@@ -136,7 +139,10 @@ public class SettlementEventPublisher {
         }
 
         SettlementReminderEvent event = SettlementReminderEvent.builder()
+            .eventId(UUID.randomUUID().toString())
             .settlementId(settlementId)
+            .shareToken(settlement.getShareToken())
+            .hostId(settlement.getHost().getId())
             .hostName(settlement.getHost().getNickname())
             .participants(unpaidParticipants)
             .build();

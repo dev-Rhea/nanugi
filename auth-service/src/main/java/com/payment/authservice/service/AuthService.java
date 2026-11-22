@@ -54,7 +54,7 @@ public class AuthService {
         // Delete existing tokens for this member (single session)
         tokenService.deleteAllTokensForMember(member.getId());
 
-        String accessToken = jwtProvider.generateAccessToken(member.getId());
+        String accessToken = jwtProvider.generateAccessToken(member.getId(), member.getRole());
         String refreshToken = jwtProvider.generateRefreshToken(member.getId());
 
         // Store tokens in Redis
@@ -90,20 +90,20 @@ public class AuthService {
             throw new CustomException(CustomErrorCode.UNAUTHORIZED, "유효하지 않은 리프레시 토큰입니다.");
         }
 
-        // Check if refresh token exists in Redis
-        if (!tokenService.isRefreshTokenValid(refreshToken)) {
+        Long memberId = jwtProvider.getMemberIdFromToken(refreshToken);
+
+        // Redis에 저장된 토큰인지, 저장된 회원이 토큰의 주인과 같은지 확인한다
+        if (!tokenService.isRefreshTokenOwnedBy(refreshToken, memberId)) {
             throw new CustomException(CustomErrorCode.UNAUTHORIZED, "만료되거나 유효하지 않은 리프레시 토큰입니다.");
         }
 
-        Long memberId = jwtProvider.getMemberIdFromToken(refreshToken);
-
-        memberRepository.findById(memberId)
+        Member member = memberRepository.findById(memberId)
             .orElseThrow(() -> new CustomException(CustomErrorCode.NOT_FOUND, "존재하지 않는 회원입니다."));
 
         // Delete old tokens
         tokenService.deleteAllTokensForMember(memberId);
 
-        String newAccessToken = jwtProvider.generateAccessToken(memberId);
+        String newAccessToken = jwtProvider.generateAccessToken(memberId, member.getRole());
         String newRefreshToken = jwtProvider.generateRefreshToken(memberId);
 
         // Store new tokens in Redis

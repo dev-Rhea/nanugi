@@ -45,6 +45,10 @@ kafka:
     group-buy-delivery-complete: group-buy.delivery.complete
     group-buy-shipping-started: group-buy.shipping.started
     group-buy-shipping-info-complete: group-buy.shipping-info.complete
+    group-buy-payment-request: group-buy.payment.request
+  consumer:
+    retry-interval-ms: 2000
+    max-retries: 3
   producer:
     retries: 3
     retry-backoff-ms: 1000
