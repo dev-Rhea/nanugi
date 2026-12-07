@@ -23,6 +23,7 @@ public class SettlementResponse {
     private String hostNickname;
     private String receiptImageUrl;
     private String storeName;
+    private String notificationSummary;
     private String shareToken;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
@@ -40,6 +41,7 @@ public class SettlementResponse {
             .hostNickname(settlement.getHost().getNickname())
             .receiptImageUrl(settlement.getReceiptImageUrl())
             .storeName(settlement.getStoreName())
+            .notificationSummary(settlement.getNotificationSummary())
             .shareToken(settlement.getShareToken())
             .createdAt(settlement.getCreatedAt())
             .updatedAt(settlement.getUpdatedAt())

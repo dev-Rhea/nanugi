@@ -1,5 +1,6 @@
 package com.payment.authservice.security;
 
+import com.payment.common.domain.Role;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.Jwts;
@@ -18,6 +19,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class JwtProvider {
 
+    public static final String ROLE_CLAIM = "role";
+
     private final SecretKey key;
     private final long accessTokenExpiration;
     private final long refreshTokenExpiration;
@@ -32,12 +35,17 @@ public class JwtProvider {
         this.refreshTokenExpiration = refreshTokenExpiration;
     }
 
-    public String generateAccessToken(Long memberId) {
+    /**
+     * 액세스 토큰에는 회원 역할(role)을 함께 담는다. 다른 서비스는 이 클레임으로
+     * 관리자 API 접근을 판단한다. 역할이 없으면 USER로 본다.
+     */
+    public String generateAccessToken(Long memberId, Role role) {
         Date now = new Date();
         Date expiry = new Date(now.getTime() + accessTokenExpiration);
 
         return Jwts.builder()
             .subject(String.valueOf(memberId))
+            .claim(ROLE_CLAIM, (role != null ? role : Role.USER).name())
             .issuedAt(now)
             .expiration(expiry)
             .signWith(key)

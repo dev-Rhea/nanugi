@@ -12,6 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 
 @Slf4j
 @Service
@@ -110,7 +111,7 @@ public class NotificationRetryService {
      */
     @Transactional
     public boolean retryById(Long outboxId) {
-        NotificationOutbox outbox = outboxRepository.findById(outboxId).orElse(null);
+        NotificationOutbox outbox = outboxRepository.findByIdForUpdate(outboxId).orElse(null);
 
         if (outbox == null) {
             log.warn("Outbox not found: id={}", outboxId);
@@ -138,6 +139,16 @@ public class NotificationRetryService {
 
         outboxRepository.save(outbox);
         return success;
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void dispatchById(Long outboxId) {
+        NotificationOutbox outbox = outboxRepository.findByIdForUpdate(outboxId).orElse(null);
+        if (outbox == null || outbox.getStatus() != OutboxStatus.PENDING) return;
+        outbox.markProcessing();
+        if (eventPublisher.sendFromOutbox(outbox)) outbox.markSuccess();
+        else outbox.markFailed("Kafka publish failed after retries");
+        outboxRepository.save(outbox);
     }
 
     /**

@@ -20,6 +20,7 @@ import java.util.concurrent.TimeoutException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
 import org.springframework.retry.support.RetryTemplate;
@@ -37,6 +38,7 @@ public class SettlementEventPublisher {
     private final NotificationOutboxRepository outboxRepository;
     private final RetryTemplate kafkaRetryTemplate;
     private final ObjectMapper objectMapper;
+    private final ApplicationEventPublisher applicationEvents;
 
     @Value("${kafka.topic.settlement-notification}")
     private String notificationTopic;
@@ -58,7 +60,7 @@ public class SettlementEventPublisher {
 
     @Transactional
     public void publishNotification(Long settlementId, Long memberId) {
-        Settlement settlement = settlementRepository.findByIdWithParticipants(settlementId)
+        Settlement settlement = settlementRepository.findByIdForNotification(settlementId)
             .orElseThrow(() -> new CustomException(CustomErrorCode.NOT_FOUND));
 
         if (!settlement.getHost().getId().equals(memberId)) {
@@ -87,6 +89,10 @@ public class SettlementEventPublisher {
             .toList();
 
         SettlementNotificationEvent event = SettlementNotificationEvent.builder()
+            .eventId(java.util.UUID.randomUUID().toString())
+            .bank(settlement.getReceiverBank() == null ? null : settlement.getReceiverBank().name())
+            .accountNumber(settlement.getReceiverAccountNumber())
+            .summary(settlement.getNotificationSummary())
             .settlementId(settlementId)
             .hostId(settlement.getHost().getId())
             .hostName(settlement.getHost().getNickname())
@@ -94,22 +100,14 @@ public class SettlementEventPublisher {
             .participants(participantInfos)
             .build();
 
-        boolean success = sendWithRetry(notificationTopic, settlementId.toString(), event);
-
-        if (success) {
-            unsentParticipants.forEach(SettlementParticipant::markMessageSent);
-            log.info("Published notification event for settlement {}: {} participants",
-                settlementId, participantInfos.size());
-        } else {
-            saveToOutbox(settlementId, NotificationType.SETTLEMENT_NOTIFICATION, event,
-                "Kafka send failed after retries");
-            log.warn("Notification saved to outbox for retry: settlementId={}", settlementId);
-        }
+        enqueue(settlementId, NotificationType.SETTLEMENT_NOTIFICATION, event);
+        // 발송 완료가 아니라 내구성 있는 발행 접수 상태. Kafka 실패는 같은 Outbox로 복구한다.
+        unsentParticipants.forEach(SettlementParticipant::markMessageSent);
     }
 
     @Transactional
     public void publishReminder(Long settlementId, Long memberId) {
-        Settlement settlement = settlementRepository.findByIdWithParticipants(settlementId)
+        Settlement settlement = settlementRepository.findByIdForNotification(settlementId)
             .orElseThrow(() -> new CustomException(CustomErrorCode.NOT_FOUND));
 
         if (!settlement.getHost().getId().equals(memberId)) {
@@ -135,6 +133,10 @@ public class SettlementEventPublisher {
         }
 
         SettlementReminderEvent event = SettlementReminderEvent.builder()
+            .eventId(java.util.UUID.randomUUID().toString())
+            .bank(settlement.getReceiverBank() == null ? null : settlement.getReceiverBank().name())
+            .accountNumber(settlement.getReceiverAccountNumber())
+            .summary(settlement.getNotificationSummary())
             .settlementId(settlementId)
             .hostId(settlement.getHost().getId())
             .hostName(settlement.getHost().getNickname())
@@ -142,16 +144,7 @@ public class SettlementEventPublisher {
             .participants(unpaidParticipants)
             .build();
 
-        boolean success = sendWithRetry(reminderTopic, settlementId.toString(), event);
-
-        if (success) {
-            log.info("Published reminder event for settlement {}: {} unpaid participants",
-                settlementId, unpaidParticipants.size());
-        } else {
-            saveToOutbox(settlementId, NotificationType.SETTLEMENT_REMINDER, event,
-                "Kafka send failed after retries");
-            log.warn("Reminder saved to outbox for retry: settlementId={}", settlementId);
-        }
+        enqueue(settlementId, NotificationType.SETTLEMENT_REMINDER, event);
     }
 
     /**
@@ -239,31 +232,30 @@ public class SettlementEventPublisher {
                     throw new RuntimeException("Kafka send timeout", e);
                 } catch (Exception e) {
                     log.warn("Kafka send failed for topic: {}, key: {}, attempt: {}, error: {}",
-                        topic, key, attempt, e.getMessage());
+                        topic, key, attempt, e.getClass().getSimpleName());
                     throw new RuntimeException("Kafka send failed", e);
                 }
             });
         } catch (Exception e) {
-            log.error("All Kafka send retries exhausted for topic: {}, key: {}", topic, key, e);
+            log.error("All Kafka send retries exhausted for topic: {}, key: {}", topic, key);
             return false;
         }
     }
 
-    private void saveToOutbox(Long settlementId, NotificationType type, Object event, String errorMessage) {
+    private void enqueue(Long settlementId, NotificationType type, Object event) {
         try {
-            String payload = objectMapper.writeValueAsString(event);
             NotificationOutbox outbox = NotificationOutbox.builder()
-                .settlementId(settlementId)
-                .notificationType(type)
-                .payload(payload)
-                .maxRetries(maxOutboxRetries)
-                .build();
-            outbox.markFailed(errorMessage);
+                .settlementId(settlementId).notificationType(type)
+                .payload(objectMapper.writeValueAsString(event)).maxRetries(maxOutboxRetries).build();
             outboxRepository.save(outbox);
+            applicationEvents.publishEvent(new NotificationQueued(outbox.getId()));
         } catch (JsonProcessingException e) {
-            log.error("Failed to serialize event for outbox: settlementId={}, type={}", settlementId, type, e);
+            // 직렬화 실패 시 접수 트랜잭션도 롤백한다.
+            throw new IllegalStateException("Notification serialization failed");
         }
     }
+
+    public record NotificationQueued(Long outboxId) {}
 
     public boolean sendFromOutbox(NotificationOutbox outbox) {
         String topic = outbox.getNotificationType() == NotificationType.SETTLEMENT_NOTIFICATION
@@ -274,16 +266,20 @@ public class SettlementEventPublisher {
             Object event = deserializePayload(outbox);
             return sendWithRetry(topic, key, event);
         } catch (Exception e) {
-            log.error("Failed to send from outbox: id={}, error={}", outbox.getId(), e.getMessage());
+            log.error("Failed to send from outbox: id={}, error={}", outbox.getId(), e.getClass().getSimpleName());
             return false;
         }
     }
 
     private Object deserializePayload(NotificationOutbox outbox) throws JsonProcessingException {
         if (outbox.getNotificationType() == NotificationType.SETTLEMENT_NOTIFICATION) {
-            return objectMapper.readValue(outbox.getPayload(), SettlementNotificationEvent.class);
+            var event = objectMapper.readValue(outbox.getPayload(), SettlementNotificationEvent.class);
+            event.useLegacyEventId("outbox:" + outbox.getId());
+            return event;
         } else {
-            return objectMapper.readValue(outbox.getPayload(), SettlementReminderEvent.class);
+            var event = objectMapper.readValue(outbox.getPayload(), SettlementReminderEvent.class);
+            event.useLegacyEventId("outbox:" + outbox.getId());
+            return event;
         }
     }
 }

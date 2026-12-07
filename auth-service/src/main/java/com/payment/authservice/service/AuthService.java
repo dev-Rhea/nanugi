@@ -54,7 +54,7 @@ public class AuthService {
         // Delete existing tokens for this member (single session)
         tokenService.deleteAllTokensForMember(member.getId());
 
-        String accessToken = jwtProvider.generateAccessToken(member.getId());
+        String accessToken = jwtProvider.generateAccessToken(member.getId(), member.getRole());
         String refreshToken = jwtProvider.generateRefreshToken(member.getId());
 
         // Store tokens in Redis
@@ -97,13 +97,13 @@ public class AuthService {
 
         Long memberId = jwtProvider.getMemberIdFromToken(refreshToken);
 
-        memberRepository.findById(memberId)
+        Member member = memberRepository.findById(memberId)
             .orElseThrow(() -> new CustomException(CustomErrorCode.NOT_FOUND, "존재하지 않는 회원입니다."));
 
         // Delete old tokens
         tokenService.deleteAllTokensForMember(memberId);
 
-        String newAccessToken = jwtProvider.generateAccessToken(memberId);
+        String newAccessToken = jwtProvider.generateAccessToken(memberId, member.getRole());
         String newRefreshToken = jwtProvider.generateRefreshToken(memberId);
 
         // Store new tokens in Redis

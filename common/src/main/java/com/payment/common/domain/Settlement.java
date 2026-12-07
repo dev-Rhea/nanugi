@@ -59,6 +59,9 @@ public class Settlement {
 
     private String storeName;
 
+    @Column(length = 2000)
+    private String notificationSummary;
+
     @Column(unique = true)
     private String shareToken;
 
@@ -76,6 +79,7 @@ public class Settlement {
     public Settlement(String title, BigDecimal totalAmount, LocalDateTime settlementDate,
                       Bank receiverBank, String receiverAccountNumber, Member host,
                       String receiptImageUrl, String storeName) {
+        this.notificationSummary = null;
         this.title = title;
         this.totalAmount = totalAmount;
         this.settlementDate = settlementDate;
@@ -93,6 +97,7 @@ public class Settlement {
     public void updateDetails(String title, BigDecimal totalAmount, LocalDateTime settlementDate,
                               Bank receiverBank, String receiverAccountNumber,
                               String receiptImageUrl, String storeName) {
+        this.notificationSummary = null;
         this.title = title;
         this.totalAmount = totalAmount;
         this.settlementDate = settlementDate;
@@ -103,16 +108,23 @@ public class Settlement {
         this.updatedAt = LocalDateTime.now();
     }
 
+    public void updateNotificationSummary(String summary) {
+        this.notificationSummary = summary == null || summary.isBlank() ? null : summary.trim();
+        this.updatedAt = LocalDateTime.now();
+    }
+
     public void updateStatus(SettlementStatus status) {
         this.status = status;
         this.updatedAt = LocalDateTime.now();
     }
 
     public void addParticipant(SettlementParticipant participant) {
+        updateNotificationSummary(null);
         this.participants.add(participant);
     }
 
     public void removeParticipant(SettlementParticipant participant) {
+        updateNotificationSummary(null);
         this.participants.remove(participant);
     }
 

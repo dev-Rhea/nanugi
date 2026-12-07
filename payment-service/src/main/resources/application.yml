@@ -79,3 +79,12 @@ toss:
   payment:
     secret-key: ${TOSS_PAYMENT_SECRET_KEY:test_sk_placeholder}
     base-url: https://api.tosspayments.com
+
+anthropic:
+  api-key: ${ANTHROPIC_API_KEY:}
+  model: ${ANTHROPIC_MODEL:claude-haiku-4-5-20251001}
+  base-url: ${ANTHROPIC_BASE_URL:https://api.anthropic.com}
+
+settlement:
+  summary:
+    max-attempts: 3

@@ -1,6 +1,6 @@
 package com.payment.paymentservice.controller;
 
-import com.payment.common.domain.NotificationOutbox;
+import com.payment.paymentservice.dto.response.NotificationOutboxResponse;
 import com.payment.paymentservice.dto.response.OutboxStatusResponse;
 import com.payment.paymentservice.service.NotificationRetryService;
 import java.util.List;
@@ -33,9 +33,10 @@ public class NotificationRetryController {
      * 특정 정산의 Outbox 목록 조회
      */
     @GetMapping("/outbox/settlement/{settlementId}")
-    public ResponseEntity<List<NotificationOutbox>> getOutboxBySettlement(
+    public ResponseEntity<List<NotificationOutboxResponse>> getOutboxBySettlement(
         @PathVariable Long settlementId) {
-        List<NotificationOutbox> outboxes = retryService.getOutboxBySettlement(settlementId);
+        var outboxes = retryService.getOutboxBySettlement(settlementId).stream()
+            .map(NotificationOutboxResponse::from).toList();
         return ResponseEntity.ok(outboxes);
     }
 

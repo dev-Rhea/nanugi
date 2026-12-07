@@ -1,0 +1,91 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: payment-service
+
+  main:
+    allow-bean-definition-overriding: true
+
+  datasource:
+    url: jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+
+  data:
+    redis:
+      host: localhost
+      port: 6379
+
+  kafka:
+    bootstrap-servers: localhost:9092
+
+  batch:
+    jdbc:
+      initialize-schema: always
+    job:
+      enabled: false
+
+jwt:
+  secret: dGhpcyBpcyBhIHZlcnkgbG9uZyBzZWNyZXQga2V5IGZvciBqd3QgdG9rZW4gZ2VuZXJhdGlvbg==
+
+kafka:
+  topic:
+    settlement-notification: settlement-notification
+    settlement-reminder: settlement-reminder
+    group-buy-payment-success: group-buy-payment-success
+    group-buy-payment-failed: group-buy-payment-failed
+    group-buy-delivery-complete: group-buy-delivery-complete
+    group-buy-shipping-started: group-buy-shipping-started
+    group-buy-shipping-info-complete: group-buy-shipping-info-complete
+  producer:
+    retries: 3
+    retry-backoff-ms: 1000
+    request-timeout-ms: 30000
+    delivery-timeout-ms: 120000
+    send-timeout-seconds: 30
+    max-outbox-retries: 5
+
+payment:
+  outbox:
+    relay-interval-ms: 3600000  # 테스트에서는 1시간 (자동 실행 방지)
+  encryption:
+    key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=  # 테스트용 32바이트 키 (all zeros)
+
+notification:
+  retry:
+    interval-ms: 3600000
+
+internal:
+  service-key: test-internal-service-key
+
+app:
+  base-url: http://localhost:3000
+
+crawler:
+  python:
+    path: python3
+  timeout-seconds: 10
+
+ocr:
+  kakao:
+    app-key: test-app-key
+
+delivery:
+  tracking:
+    api-key: test-api-key
+    api-url: https://info.sweettracker.co.kr/api/v1/trackingInfo
+
+logging:
+  level:
+    com.payment: DEBUG

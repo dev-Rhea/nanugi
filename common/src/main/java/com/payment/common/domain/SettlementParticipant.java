@@ -78,6 +78,7 @@ public class SettlementParticipant {
     }
 
     public void setAmounts(BigDecimal baseAmount, BigDecimal extraAmount) {
+        if (settlement != null) settlement.updateNotificationSummary(null);
         this.baseAmount = baseAmount;
         this.extraAmount = extraAmount;
         this.totalAmount = baseAmount.add(extraAmount);
@@ -94,6 +95,7 @@ public class SettlementParticipant {
     }
 
     public void updateNickname(String nickname) {
+        if (settlement != null) settlement.updateNotificationSummary(null);
         this.nickname = nickname;
     }
 }

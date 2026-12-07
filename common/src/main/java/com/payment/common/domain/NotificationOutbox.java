@@ -96,6 +96,9 @@ public class NotificationOutbox {
     }
 
     public void resetForRetry() {
+        this.retryCount = 0;
+        this.lastError = null;
+        this.processedAt = null;
         this.status = OutboxStatus.PENDING;
         this.nextRetryAt = LocalDateTime.now();
         this.updatedAt = LocalDateTime.now();
