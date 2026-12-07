@@ -63,8 +63,13 @@ public class TokenService {
         return Boolean.TRUE.equals(redisTemplate.hasKey(ACCESS_TOKEN_PREFIX + accessToken));
     }
 
-    public boolean isRefreshTokenValid(String refreshToken) {
-        return Boolean.TRUE.equals(redisTemplate.hasKey(REFRESH_TOKEN_PREFIX + refreshToken));
+    /**
+     * 리프레시 토큰이 Redis에 저장돼 있고, 저장된 회원 ID가 토큰의 주인과 같은지 확인한다.
+     * 로그인·재발급 때마다 이전 토큰을 지우므로, 저장돼 있다는 것은 가장 최근 토큰이라는 뜻이다.
+     */
+    public boolean isRefreshTokenOwnedBy(String refreshToken, Long memberId) {
+        String storedMemberId = redisTemplate.opsForValue().get(REFRESH_TOKEN_PREFIX + refreshToken);
+        return storedMemberId != null && storedMemberId.equals(String.valueOf(memberId));
     }
 
     public Long getMemberIdByAccessToken(String accessToken) {

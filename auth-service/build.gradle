@@ -47,6 +47,9 @@ dependencies {
     // 통신 (OpenFeign)
     implementation 'org.springframework.cloud:spring-cloud-starter-openfeign'
 
+    // Kafka (정산 알림 이벤트 구독)
+    implementation 'org.springframework.kafka:spring-kafka'
+
     // JWT
     implementation 'io.jsonwebtoken:jjwt-api:0.12.6'
     runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.6'
@@ -63,6 +66,7 @@ dependencies {
     // Test
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.security:spring-security-test'
+    testImplementation 'org.springframework.kafka:spring-kafka-test'
     testImplementation 'com.h2database:h2'
     testImplementation('it.ozimov:embedded-redis:0.7.3') {
         exclude group: 'org.slf4j', module: 'slf4j-simple'

@@ -41,6 +41,12 @@ delivery:
 app:
   base-url: ${APP_BASE_URL:http://localhost:3000}
 
+# GroupBuyParticipant.billingKey의 @Convert(BillingKeyConverter)를 Hibernate가
+# 이 서비스에서도 생성하므로(com.payment.common까지 스캔) 동일 키가 필요하다.
+# 키는 BILLING_KEY_SECRET 환경변수로만 받는다. 기본값을 두지 않아, 없으면 기동이 실패한다.
+billing-key:
+  encryption-secret: ${BILLING_KEY_SECRET}
+
 feign:
   client:
     config:

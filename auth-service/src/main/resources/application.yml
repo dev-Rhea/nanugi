@@ -3,9 +3,9 @@ server:
 
 spring:
   datasource:
-    url: ${AUTH_DATABASE_URL}
-    username: ${AUTH_DATABASE_USERNAME}
-    password: ${AUTH_DATABASE_PASSWORD}
+    url: ${AUTH_DATABASE_URL:${DATABASE_URL:jdbc:postgresql://localhost:5432/nanugi}}
+    username: ${AUTH_DATABASE_USERNAME:${DATABASE_USERNAME:postgres}}
+    password: ${AUTH_DATABASE_PASSWORD:${DATABASE_PASSWORD:postgres}}
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
@@ -16,8 +16,31 @@ spring:
         format_sql: true
   data:
     redis:
-      host: ${AUTH_REDIS_HOST}
-      port: ${AUTH_REDIS_PORT}
+      host: ${AUTH_REDIS_HOST:${REDIS_HOST:localhost}}
+      port: ${AUTH_REDIS_PORT:${REDIS_PORT:6379}}
+  kafka:
+    bootstrap-servers: ${AUTH_KAFKA_BOOTSTRAP_SERVERS:${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}}
+  cloud:
+    openfeign:
+      client:
+        config:
+          # 알림 컨슈머가 참가자마다 호출하므로, 응답이 늦어 poll 간격(max.poll.interval.ms)을
+          # 넘기지 않도록 타임아웃을 짧게 둔다.
+          kakaoApiClient:
+            connect-timeout: 3000
+            read-timeout: 5000
+
+kafka:
+  topic:
+    settlement-notification: settlement.notification
+    settlement-reminder: settlement.reminder
+  consumer:
+    retry-interval-ms: 2000
+    max-retries: 3
+
+# 카카오 메시지 링크의 기준 주소. 정산 알림은 {base-url}/settlement/{shareToken} 으로 연결된다.
+app:
+  base-url: ${APP_BASE_URL:https://nanugi.com}
 
 kakao:
   client-id: ${KAKAO_CLIENT_ID}
@@ -28,5 +51,10 @@ jwt:
   access-token-expiration: 3600000 # 1 hour
   refresh-token-expiration: 604800000 # 7 days
 
+# GroupBuyParticipant.billingKey의 @Convert(BillingKeyConverter)를 Hibernate가
+# 이 서비스에서도 생성하므로(EntityScan이 com.payment 전체를 포함) 동일 키가 필요하다.
+# 키는 BILLING_KEY_SECRET 환경변수로만 받는다. 기본값을 두지 않아, 없으면 기동이 실패한다.
+billing-key:
+  encryption-secret: ${BILLING_KEY_SECRET}
 internal:
   service-key: ${INTERNAL_SERVICE_KEY}

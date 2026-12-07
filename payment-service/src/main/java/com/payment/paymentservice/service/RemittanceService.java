@@ -6,7 +6,7 @@ import com.payment.common.exception.CustomErrorCode;
 import com.payment.common.exception.CustomException;
 import com.payment.paymentservice.dto.request.RemittanceRequest;
 import com.payment.paymentservice.dto.response.RemittanceResponse;
-import com.payment.paymentservice.lock.DistributedLock;
+import com.payment.common.lock.DistributedLock;
 import com.payment.paymentservice.remittance.RemittanceGateway;
 import com.payment.paymentservice.remittance.RemittanceGateway.RemittanceCommand;
 import com.payment.paymentservice.remittance.RemittanceGateway.RemittanceResult;

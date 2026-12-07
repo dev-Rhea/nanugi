@@ -17,8 +17,8 @@ public class MockPaymentGateway implements PaymentGateway {
 
     @Override
     public PaymentResult processPayment(String billingKey, String orderId, BigDecimal amount, String orderName) {
-        log.info("Mock payment processing: billingKey={}, orderId={}, amount={}, orderName={}",
-            billingKey, orderId, amount, orderName);
+        log.info("Mock payment processing: orderId={}, amount={}, orderName={}",
+            orderId, amount, orderName);
 
         // 테스트용: billingKey가 "FAIL"로 시작하면 실패 처리
         if (billingKey != null && billingKey.startsWith("FAIL")) {

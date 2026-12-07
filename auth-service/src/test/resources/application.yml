@@ -19,8 +19,14 @@ spring:
     redis:
       host: localhost
       port: 6379
-      repositories:
-        enabled: false
+  kafka:
+    bootstrap-servers: localhost:9092
+
+kafka:
+  consumer:
+    retry-interval-ms: 0
+    max-retries: 0
+    auto-startup: false  # 테스트 컨텍스트에서는 브로커에 붙지 않는다
 
 kakao:
   client-id: test-client-id
@@ -30,6 +36,9 @@ jwt:
   secret: dGVzdC1zZWNyZXQta2V5LWZvci1qd3QtdG9rZW4tZ2VuZXJhdGlvbi1zaG91bGQtYmUtbG9uZy1lbm91Z2g=
   access-token-expiration: 3600000
   refresh-token-expiration: 604800000
+
+billing-key:
+  encryption-secret: rvILiS98aExod2KzvYzvRDgQ64pXia3QafMyMCwkmoQ=  # 테스트 전용 키
 
 internal:
   service-key: test-internal-service-key

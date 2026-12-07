@@ -101,3 +101,7 @@ project(':notification-service') {
         enabled = false
     }
 }
+project(':notification-service') {
+    bootJar { enabled = true }
+    jar { enabled = false }
+}

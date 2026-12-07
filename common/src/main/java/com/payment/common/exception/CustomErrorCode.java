@@ -14,7 +14,8 @@ public enum CustomErrorCode {
     CONFLICT(HttpStatus.CONFLICT, "409", "Resource conflict or duplicate request."),
     LOCK_ACQUISITION_FAILED(HttpStatus.CONFLICT, "409-1", "Failed to acquire distributed lock. Please retry."),
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "500", "Internal server error."),
-    SERVICE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "503", "Service is currently unavailable.");
+    SERVICE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "503", "Service is currently unavailable."),
+    LOCK_TIMEOUT(HttpStatus.SERVICE_UNAVAILABLE, "503", "Failed to acquire lock, please retry.");
 
     private final HttpStatus httpStatus;
     private final String code;

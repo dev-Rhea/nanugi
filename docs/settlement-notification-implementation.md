@@ -1,6 +1,6 @@
 # 정산 안내문·알림 구현 대조
 
-2026-12-07 기준. 로컬 `feature/payment` HEAD `eb22941`와 `git fetch origin` 후 원격 기본 브랜치 `origin/dev`의 `a4a635d`를 비교했다. 기존 미추적 작업은 보존했으며 원격 전체 병합·커밋·푸시는 하지 않았다.
+2026-12-07 최초 대조 기준은 로컬 `feature/payment`의 `eb22941`와 원격 `origin/dev`의 `a4a635d`이다. 이후 사용자 요청으로 현재 코드를 `c51416e`에 보존하고 원격 dev를 통합했다. 아래 최초 대조·검증 이력과 마지막 통합 절을 구분한다.
 
 | 요구사항 | 기존 로컬 | 원격 dev | 이번 변경 |
 | --- | --- | --- | --- |
@@ -22,7 +22,7 @@
 
 ## 이벤트와 복구
 
-`eventId`, `bank`, `accountNumber`, `summary`를 양쪽 이벤트 DTO에 연결했다. 기존 shareToken/participant amount도 유지한다. 원격 dev의 auth-service 이벤트 형식과 필드가 호환된다. 현재 로컬에서는 notification-service만 발송하며 원격 auth-service 발송 구현 전체를 추가하지 않았다.
+`eventId`, `bank`, `accountNumber`, `summary`를 양쪽 이벤트 DTO에 연결했다. 기존 shareToken/participant amount도 유지한다. 원격 dev의 auth-service 이벤트 형식과 필드가 호환된다. 통합 후 기본 발송자는 notification-service이다. 원격의 auth-service 발송 코드는 보존하되 컨슈머는 `notification.legacy-consumer-enabled=true`일 때만 켜진다. 두 소비자를 동시에 활성화하지 않는다.
 
 1. 정산 접수와 NotificationOutbox 저장을 같은 트랜잭션으로 커밋한다. 참가자는 발행 접수 처리하고 중복 notify에서 새 이벤트를 만들지 않는다. 기존 `messageSent`는 이 발행 접수 의미이며 카카오 수신 완료 의미가 아니다.
 2. 커밋 후 별도 트랜잭션에서 RetryTemplate으로 즉시 발행한다. 실패한 Outbox는 PENDING으로 남고 기본 60초 스케줄이 처리한다. 재시도 간격은 기존 지수 백오프(1·2·4·8분…)를 유지한다. 한도 소진 시 FAILED로 남으며 관리 API로 수동 재시도한다.
@@ -43,13 +43,13 @@
 
 초기 구현 검증에서는 Claude HTTP 계약을 로컬 서버로, 카카오 호출은 테스트 대역으로, Redis Lua는 별도 redis-server 프로세스로 검증했다. 이후 2026-12-07 IntelliJ PaymentServiceApplication 설정의 키로 실제 Claude API 연동도 검증했다. 카카오 실발송은 하지 않았다. Redis 통합 테스트는 `redis-server`가 PATH에 있어야 하며 `REDIS_SERVER_BINARY`로 경로를 지정할 수 있다.
 
-## 최종 검증 결과
+## 최초 통합 전 검증 이력
 
 - 이번 변경 관련 테스트 26개 통과(요약 6, Claude HTTP 1, Outbox 복구 2, 실제 H2 트랜잭션 2, 관리자 접근 1, JWT 역할 6, 카카오 발송 3, 템플릿 1, 실제 Redis 2, Kafka 컨슈머 2).
 - 전체 `./gradlew test --continue -I /tmp/nanugi-test-redis.init.gradle`: 95개 중 93개 통과, 2개 실패. init script는 기존 인증 Redis(6379)를 건드리지 않고 별도 테스트 Redis(16379)를 사용하도록 만든 임시 설정이다. 테스트 전용 Redis는 종료했다.
 - 남은 실패는 기존 `ConcurrentPaymentLockTest`의 `동일 orderId로 50개 스레드가 동시 결제 시 PG사 호출은 정확히 1회`, `서로 다른 orderId는 동시에 모두 실행`이다. 기존 `DistributedLockAspect`의 `Required to bind 2 arguments, but only bound 1` 오류가 확인됐다. 원격에는 같은 증상을 고친 `861adaf` 이력이 있으며, 현재 미추적 로컬 분산락 구현에는 적용되지 않았다. 이번 정산 안내·알림 작업과 별개여서 변경하지 않았다.
 - auth-service 기존 테스트가 사용하는 embedded-redis 의존성이 빠져 있어 원격과 동일한 테스트 의존성을 복구했다.
-- `git diff --check` 통과. 기존 사용자 작업을 보존했으며 커밋·푸시는 하지 않았다.
+- `git diff --check` 통과. 당시에는 기존 사용자 작업을 보존하고 커밋·푸시하지 않았다. 이후 사용자 요청에 따른 통합은 아래 절에 기록한다.
 
 ## 실제 Claude 호출 검증 (2026-12-07)
 
@@ -61,3 +61,23 @@ IntelliJ `PaymentServiceApplication`의 환경변수에서 키를 읽어 별도 
 - `summary: null`로 생략: HTTP 200, 응답의 `notificationSummary`가 null.
 - 최초 실호출에서 Claude가 `**총액: 30000원**`처럼 강조 표시를 붙여 올바른 내용이 거부되는 문제를 발견했다. 강조·인라인 코드 표식을 정규화한 뒤 대조하도록 수정했다. 정상 마크다운 응답 허용과 잘못된 참가자 금액 거부 회귀 테스트를 추가했다.
 - 정산 요약 서비스 8개 + Claude HTTP 계약 1개 테스트 통과. 별도 실제 API 스모크 테스트 1개도 생성·선택·생략 전 과정을 통과했다.
+
+## 원격 dev 통합
+
+- 기준 원격 커밋: `a4a635d`. 로컬 코드 스냅샷: `c51416e`.
+- 빌링키를 결제 요청 이벤트에 싣지 않는 원격 보안 수정, JWT 역할, Embedded Kafka, 공통 분산락 AOP 수정을 반영했다.
+- 중복된 로컬 분산락·Redisson·배치 실행 빈은 공통 락과 원격 배치 실행 경로로 통합했다. 단건 주문 락은 처리 중 동시 진입을 차단하며, 처리 완료 후 재요청까지 영구 멱등성을 보장하는 것은 아니다. 동시성 테스트도 이 보장 범위를 명시해 검증한다.
+- 배치 결과와 참가자별 `PaymentOutbox`는 같은 청크 트랜잭션으로 저장한다. 참가자 이벤트는 `participant.payment.success/failed`, 공동구매 전건 성공은 기존 `group-buy.payment.success`로 구분한다.
+- 상태가 바뀌는 PENDING 집합을 offset 페이지로 읽으면 50명 이후 누락되므로 기존 로컬 커서 Reader를 유지했다. 120명 모두 처리되는 회귀 테스트를 추가했다.
+- 배치 항목은 기존 `PAYMENT_ENCRYPTION_KEY` 암호문과 `SUCCESS` 상태를 읽을 수 있게 유지했다. 신규 완료 상태 PAID도 지원하고, 과거 product_name 미저장 행은 nickname으로 표시한다. PAYMENT_ENCRYPTION_KEY 생략 시 BILLING_KEY_SECRET을 사용한다. 기존 저장 키를 임의 변경하지 않는다.
+- Docker Compose에 notification-service(8085)를 포함했고 `INTERNAL_SERVICE_KEY`, 선택적인 `ANTHROPIC_API_KEY`를 `.env.example`에 추가했다. 기존 .idea 환경변수와 API 키는 Git에 포함하지 않는다.
+
+기존 PostgreSQL DB의 status CHECK 제약이 `SUCCESS` 또는 `PAID` 한쪽만 허용하는 경우, 배포 전에 두 값을 허용하도록 제약을 반영해야 한다. 자동 ddl-update는 기존 CHECK 제약의 교체를 보장하지 않는다. 이 작업은 코드 통합·푸시이며 실행 중인 DB나 컨테이너를 변경하지 않았다.
+
+### 통합 검증
+
+- `./gradlew test bootJar --continue` 성공. 전체 테스트 188개 통과, 실패·스킵 0개. 6개 서비스 실행 JAR 생성 성공.
+- `docker compose config --quiet` 성공. 검증용 환경변수만 사용했으며 컨테이너 실행·재배포는 하지 않았다.
+- 원격 dev의 Embedded Kafka 소비자 테스트, 빌링키 이벤트 미포함 검증, 기존 DB 호환 회귀, 120명 배치 처리, 실제 Redis 중복 억제·공통 락 검증을 포함한다.
+
+- 통합 후 IntelliJ 키를 사용한 실제 Claude 스모크 테스트도 성공했다. 생성 HTTP 200, verified=true, attempts=1, 선택·생략 HTTP 200. 임시 H2/HTTP 서버를 사용했으며 카카오 실발송은 하지 않았다.

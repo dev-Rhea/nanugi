@@ -144,7 +144,8 @@ class PaymentEventPublisherIdempotencyTest {
             .billingKey("BILLING_KEY_" + participantId)
             .amount(BigDecimal.valueOf(50000))
             .build();
-        item.markSuccess(orderId, "PK_TEST");
+        item.assignOrderId(orderId);
+        item.markSuccess("PK_TEST", null);
         return item;
     }
 
@@ -156,7 +157,8 @@ class PaymentEventPublisherIdempotencyTest {
             .billingKey("BILLING_KEY_FAIL")
             .amount(BigDecimal.valueOf(50000))
             .build();
-        item.markFailed(orderId, "PG 결제 실패");
+        item.assignOrderId(orderId);
+        item.markFailed("PG 결제 실패");
         return item;
     }
 

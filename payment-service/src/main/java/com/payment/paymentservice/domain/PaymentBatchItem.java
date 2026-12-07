@@ -1,6 +1,5 @@
 package com.payment.paymentservice.domain;
 
-import com.payment.common.domain.BaseEntity;
 import com.payment.paymentservice.config.AesEncryptionConverter;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
@@ -19,6 +18,13 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+/**
+ * Spring Batch 배치 결제의 작업 단위. 요청이 올 때 PENDING으로 먼저 적재해두고
+ * (groupBuyId, participantId) unique 제약으로 중복 적재를 막는다. ItemReader가
+ * PENDING 상태만 조회하므로, 같은 공동구매로 배치가 다시 트리거돼도 이미
+ * PAID/FAILED로 끝난 참가자는 재처리 대상에서 자동으로 빠진다 — 이것이
+ * Spring Batch chunk 전환의 핵심 목표였던 "PENDING 전용 Reader" 멱등성이다.
+ */
 @Getter
 @Entity
 @Table(
@@ -26,7 +32,7 @@ import lombok.NoArgsConstructor;
     uniqueConstraints = @UniqueConstraint(columnNames = {"group_buy_id", "participant_id"})
 )
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class PaymentBatchItem extends BaseEntity {
+public class PaymentBatchItem {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -41,53 +47,78 @@ public class PaymentBatchItem extends BaseEntity {
     @Column(nullable = false)
     private String nickname;
 
+    // 요청 시점에 전달받은 빌링키를 작업 단위에도 잠깐 들고 있어야 하므로,
+    // GroupBuyParticipant와 동일하게 평문 노출 없이 암호화해서 저장한다.
     @Convert(converter = AesEncryptionConverter.class)
     @Column(nullable = false, length = 512)
     private String billingKey;
 
-    @Column(nullable = false, precision = 15, scale = 0)
+    @Column(name = "product_name")
+    private String productName;
+
+    @Column(nullable = false, precision = 15, scale = 2)
     private BigDecimal amount;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private BatchItemStatus status;
+    private PaymentBatchItemStatus status;
 
     private String orderId;
 
     private String paymentKey;
 
+    private String receiptUrl;
+
     private String errorMessage;
 
-    private LocalDateTime processedAt;
+    @Column(nullable = false)
+    private LocalDateTime createdAt;
+
+    private LocalDateTime updatedAt;
 
     @Builder
     public PaymentBatchItem(Long groupBuyId, Long participantId, String nickname,
-                            String billingKey, BigDecimal amount) {
+                            String billingKey, String productName, BigDecimal amount) {
         this.groupBuyId = groupBuyId;
         this.participantId = participantId;
         this.nickname = nickname;
         this.billingKey = billingKey;
+        this.productName = productName == null ? nickname : productName;
         this.amount = amount;
-        this.status = BatchItemStatus.PENDING;
+        this.status = PaymentBatchItemStatus.PENDING;
+        this.createdAt = LocalDateTime.now();
+        this.updatedAt = LocalDateTime.now();
     }
 
-    public void markSuccess(String orderId, String paymentKey) {
+    public String getProductName() {
+        return productName == null ? nickname : productName;
+    }
+
+    public boolean isSuccessful() {
+        return status == PaymentBatchItemStatus.PAID || status == PaymentBatchItemStatus.SUCCESS;
+    }
+
+    public void assignOrderId(String orderId) {
         this.orderId = orderId;
+    }
+
+    public void markSuccess(String paymentKey, String receiptUrl) {
+        this.status = PaymentBatchItemStatus.PAID;
         this.paymentKey = paymentKey;
-        this.status = BatchItemStatus.SUCCESS;
-        this.processedAt = LocalDateTime.now();
+        this.receiptUrl = receiptUrl;
+        this.updatedAt = LocalDateTime.now();
     }
 
-    public void markFailed(String orderId, String errorMessage) {
-        this.orderId = orderId;
+    public void markFailed(String errorMessage) {
+        this.status = PaymentBatchItemStatus.FAILED;
         this.errorMessage = errorMessage;
-        this.status = BatchItemStatus.FAILED;
-        this.processedAt = LocalDateTime.now();
+        this.updatedAt = LocalDateTime.now();
     }
 
-    public enum BatchItemStatus {
+    public enum PaymentBatchItemStatus {
         PENDING,
-        SUCCESS,
+        PAID,
+        SUCCESS, // 이전 로컬 DB의 완료 상태를 읽기 위한 호환 값
         FAILED
     }
 }

@@ -11,6 +11,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Slf4j
 @Service
@@ -38,7 +40,16 @@ public class OrderEventPublisher {
     private String groupBuyCancelledTopic;
 
     /**
-     * 결제 요청 이벤트 발행 (모집 확정 시)
+     * 결제 요청 이벤트 발행 (모집 확정 시).
+     *
+     * <p>모집 확정 트랜잭션이 커밋된 뒤에 보낸다. 커밋 전에 보내면 확정이 롤백돼도
+     * payment-service가 참가자 카드를 결제하게 된다. 이벤트 내용은 트랜잭션 안에서 미리 만든다
+     * (커밋 후에는 지연 로딩이 안 된다).
+     *
+     * <p>빌링키는 싣지 않는다. 엔티티에서 읽으면 복호화된 평문이므로, 브로커에 평문이 남지
+     * 않도록 payment-service가 participantId로 DB에서 직접 읽는다.
+     *
+     * <p>한계: 커밋 직후 발행이 실패하면 로그만 남는다(Outbox 미적용).
      */
     public void publishPaymentRequest(GroupBuy groupBuy) {
         PaymentRequestEvent event = new PaymentRequestEvent(
@@ -46,17 +57,33 @@ public class OrderEventPublisher {
             groupBuy.getProductName(),
             groupBuy.getPricePerPerson(),
             groupBuy.getParticipants().stream()
-                .map(p -> new ParticipantInfo(p.getId(), p.getKakaoUuid(), p.getNickname(), p.getBillingKey()))
+                .map(p -> new ParticipantInfo(p.getId(), p.getKakaoUuid(), p.getNickname()))
                 .toList(),
             LocalDateTime.now()
         );
+        String key = groupBuy.getId().toString();
 
-        try {
-            kafkaTemplate.send(paymentRequestTopic, groupBuy.getId().toString(), event);
-            log.info("Payment request event published: groupBuyId={}", groupBuy.getId());
-        } catch (Exception e) {
-            log.error("Failed to publish payment request event: groupBuyId={}", groupBuy.getId(), e);
+        runAfterCommit(() -> {
+            try {
+                kafkaTemplate.send(paymentRequestTopic, key, event);
+                log.info("Payment request event published: groupBuyId={}", key);
+            } catch (Exception e) {
+                log.error("Failed to publish payment request event: groupBuyId={}", key, e);
+            }
+        });
+    }
+
+    private static void runAfterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
         }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
     }
 
     /**
@@ -232,8 +259,7 @@ public class OrderEventPublisher {
     public record ParticipantInfo(
         Long participantId,
         String kakaoUuid,
-        String nickname,
-        String billingKey
+        String nickname
     ) {}
 
     public record ShippingStartedEvent(

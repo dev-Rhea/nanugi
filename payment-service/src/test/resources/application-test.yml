@@ -89,3 +89,5 @@ delivery:
 logging:
   level:
     com.payment: DEBUG
+billing-key:
+  encryption-secret: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=

@@ -25,10 +25,10 @@ public class PaymentOutboxItemProcessor {
     private final PaymentOutboxRepository outboxRepository;
     private final KafkaTemplate<String, Object> kafkaTemplate;
 
-    @Value("${kafka.topic.group-buy-payment-success}")
+    @Value("${kafka.topic.participant-payment-success:participant.payment.success}")
     private String paymentSuccessTopic;
 
-    @Value("${kafka.topic.group-buy-payment-failed}")
+    @Value("${kafka.topic.participant-payment-failed:participant.payment.failed}")
     private String paymentFailedTopic;
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)

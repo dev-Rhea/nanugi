@@ -50,18 +50,10 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 @SpringBootTest
 @ActiveProfiles("test")
-@Import({TestConfig.class, SettlementThroughputTest.RedissonMockConfig.class})
+@Import(TestConfig.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SettlementThroughputTest {
 
-    @TestConfiguration
-    static class RedissonMockConfig {
-        @Bean
-        @Primary
-        public RedissonClient redissonClient() {
-            return Mockito.mock(RedissonClient.class);
-        }
-    }
 
     @Autowired
     private SettlementService settlementService;

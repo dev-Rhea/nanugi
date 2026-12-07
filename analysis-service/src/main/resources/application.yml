@@ -19,12 +19,12 @@ spring:
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     consumer:
-      group-id: analysis-service-group
-      auto-offset-reset: earliest
-      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
-      properties:
-        spring.json.trusted.packages: "*"
+      group-id: analysis-service
 
 jwt:
   secret: ${JWT_SECRET}
+
+# GroupBuyParticipant.billingKey의 @Convert(BillingKeyConverter)를 Hibernate가
+# 이 서비스에서도 생성하므로(EntityScan이 com.payment.common.domain을 포함) 필요하다.
+billing-key:
+  encryption-secret: ${BILLING_KEY_SECRET}

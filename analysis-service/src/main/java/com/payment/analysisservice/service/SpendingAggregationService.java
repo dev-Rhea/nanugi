@@ -22,6 +22,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Slf4j
 @Service
@@ -31,6 +32,7 @@ public class SpendingAggregationService {
     private final SpendingRecordRepository spendingRecordRepository;
     private final AnalyticsSummaryRepository analyticsSummaryRepository;
     private final ObjectMapper objectMapper;
+    private final TransactionTemplate transactionTemplate;
 
     /**
      * 특정 회원의 특정 기간 집계를 갱신한다.
@@ -44,26 +46,36 @@ public class SpendingAggregationService {
     }
 
     /**
-     * 매일 자정에 전일 DAILY 집계를 일괄 갱신한다.
+     * 매일 01:00에 전일 기준 일·주·월 집계를 일괄 다시 계산한다.
+     * 이벤트 처리 중 집계 갱신이 실패했거나 누락된 경우를 바로잡는 안전망이다.
      */
     @Scheduled(cron = "0 0 1 * * *")
-    @Transactional
-    public void scheduledDailyAggregation() {
-        LocalDate yesterday = LocalDate.now().minusDays(1);
-        log.info("Scheduled daily aggregation started for date={}", yesterday);
+    public void scheduledAggregation() {
+        aggregateFor(LocalDate.now().minusDays(1));
+    }
+
+    /**
+     * targetDate에 지출 기록이 있는 회원마다, targetDate가 속한 일·주·월 집계를 다시 계산한다.
+     *
+     * <p>회원마다 트랜잭션을 따로 연다. 하나로 묶으면 한 회원에서 난 DB 오류(예: Kafka 경로와
+     * 동시에 같은 집계 행을 만들어 생긴 유니크 위반)가 트랜잭션 전체를 rollback-only로 만들어
+     * 모든 회원의 집계가 함께 롤백된다.
+     */
+    public void aggregateFor(LocalDate targetDate) {
+        log.info("Scheduled aggregation started for date={}", targetDate);
 
         List<Long> memberIds = spendingRecordRepository.findDistinctMemberIdsByCompletedAtBetween(
-            yesterday.atStartOfDay(), yesterday.atTime(LocalTime.MAX));
+            targetDate.atStartOfDay(), targetDate.atTime(LocalTime.MAX));
 
         for (Long memberId : memberIds) {
             try {
-                refreshForPeriod(memberId, yesterday, PeriodType.DAILY);
+                transactionTemplate.executeWithoutResult(status -> refreshSummary(memberId, targetDate));
             } catch (Exception e) {
-                log.error("Failed to aggregate for memberId={}, date={}", memberId, yesterday, e);
+                log.error("Failed to aggregate for memberId={}, date={}", memberId, targetDate, e);
             }
         }
 
-        log.info("Scheduled daily aggregation completed: {} members processed", memberIds.size());
+        log.info("Scheduled aggregation completed: {} members processed", memberIds.size());
     }
 
     private void refreshForPeriod(Long memberId, LocalDate targetDate, PeriodType periodType) {

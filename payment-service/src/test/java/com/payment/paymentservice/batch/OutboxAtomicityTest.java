@@ -7,7 +7,7 @@ import static org.mockito.Mockito.doThrow;
 
 import com.payment.paymentservice.config.TestConfig;
 import com.payment.paymentservice.domain.PaymentBatchItem;
-import com.payment.paymentservice.domain.PaymentBatchItem.BatchItemStatus;
+import com.payment.paymentservice.domain.PaymentBatchItem.PaymentBatchItemStatus;
 import com.payment.paymentservice.repository.PaymentBatchItemRepository;
 import com.payment.paymentservice.repository.PaymentOutboxRepository;
 import java.math.BigDecimal;
@@ -107,7 +107,7 @@ class OutboxAtomicityTest {
         // then: payment_batch_items에 FAILED 상태로 저장, outbox에도 PAYMENT_FAILED 이벤트 저장
         List<PaymentBatchItem> items = batchItemRepository.findByGroupBuyId(3L);
         assertThat(items).hasSize(1);
-        assertThat(items.get(0).getStatus()).isEqualTo(BatchItemStatus.FAILED);
+        assertThat(items.get(0).getStatus()).isEqualTo(PaymentBatchItemStatus.FAILED);
         assertThat(outboxRepository.count()).isEqualTo(1);
     }
 
@@ -168,7 +168,8 @@ class OutboxAtomicityTest {
             .billingKey("BILLING_KEY_" + participantId)
             .amount(BigDecimal.valueOf(50000))
             .build();
-        item.markSuccess("ORDER_" + groupBuyId + "_" + participantId, "PK_TEST_" + participantId);
+        item.assignOrderId("ORDER_" + groupBuyId + "_" + participantId);
+        item.markSuccess("PK_TEST_" + participantId, null);
         return item;
     }
 
@@ -180,7 +181,8 @@ class OutboxAtomicityTest {
             .billingKey("BILLING_KEY_FAIL")
             .amount(BigDecimal.valueOf(50000))
             .build();
-        item.markFailed("ORDER_FAIL_" + groupBuyId, "MOCK_ERROR: 결제 실패");
+        item.assignOrderId("ORDER_FAIL_" + groupBuyId);
+        item.markFailed("MOCK_ERROR: 결제 실패");
         return item;
     }
 

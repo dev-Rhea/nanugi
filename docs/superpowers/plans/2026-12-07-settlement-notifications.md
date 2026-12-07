@@ -8,7 +8,7 @@
 **Spec:** docs/superpowers/specs/2026-12-07-settlement-notifications.md
 
 ## Global Constraints
-- 기존 미추적 파일 보존. 원격 전체 병합·커밋·푸시 없음.
+- 기존 미추적 파일 보존. 최초 구현에서는 병합·커밋·푸시하지 않았고, 이후 사용자 명시 요청에 따라 원격 dev 통합과 커밋·푸시를 진행했다.
 - 금액은 BigDecimal. 계좌·토큰·AI 원문은 로그에 남기지 않는다.
 
 ## Review Focus
@@ -52,3 +52,5 @@
 - Ruling: 발행 중 프로세스 종료에 대비해 실패 시만 저장하는 기존 방식을 접수 선저장 + 커밋 후 즉시 발행으로 변경.
 - Review: 별도 리뷰에서 발송 전 Redis 선점 유실과 추가 모순 금액 검증 우회를 발견. 처리 리스(60초)와 완료(7일) 상태 분리 및 금액 개수 대조로 수정. 실제 Redis Lua/리스 만료 테스트 통과.
 - Full suite: 첫 실행 Redis 인증 오류로 20건 실패. 별도 16379 Redis로 재실행 시 기존 ConcurrentPaymentLockTest의 2개 테스트만 실패. 최종 전체 95개 중 93개 통과, 기존 분산락 AOP 2개 실패. 이번 기능 테스트 26개 별도 실행 모두 통과. 상세: docs/settlement-notification-implementation.md.
+
+- 원격 dev 통합: 전체 테스트 188개 통과(실패·스킵 0), bootJar 및 Docker Compose 구성 검증 성공.

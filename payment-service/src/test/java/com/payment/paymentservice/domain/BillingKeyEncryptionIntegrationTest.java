@@ -30,6 +30,8 @@ import org.springframework.test.context.ActiveProfiles;
 @SpringBootTest
 @ActiveProfiles("test")
 @Import(TestConfig.class)
+@org.springframework.test.context.TestPropertySource(properties =
+    "billing-key.encryption-secret=rvILiS98aExod2KzvYzvRDgQ64pXia3QafMyMCwkmoQ=")
 class BillingKeyEncryptionIntegrationTest {
 
     @Autowired
@@ -37,6 +39,28 @@ class BillingKeyEncryptionIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @org.springframework.beans.factory.annotation.Value("${payment.encryption.key}")
+    private String paymentEncryptionKey;
+
+    @Test
+    void readsExistingCiphertextWithTheOriginalPaymentEncryptionKey() {
+        var item = batchItemRepository.save(batchItem(91L, 1L, "placeholder"));
+        String original = "BILLING_KEY_BEFORE_MERGE";
+        String ciphertext = new com.payment.paymentservice.config.AesEncryptionConverter(paymentEncryptionKey)
+            .convertToDatabaseColumn(original);
+        jdbcTemplate.update("UPDATE payment_batch_items SET billing_key = ? WHERE id = ?", ciphertext, item.getId());
+        assertThat(batchItemRepository.findById(item.getId()).orElseThrow().getBillingKey()).isEqualTo(original);
+    }
+
+    @Test
+    void readsLegacySuccessfulRowsWithoutProductName() {
+        var item = batchItemRepository.save(batchItem(92L, 1L, "billing-key"));
+        jdbcTemplate.update("UPDATE payment_batch_items SET status = 'SUCCESS', product_name = NULL WHERE id = ?", item.getId());
+        var loaded = batchItemRepository.findById(item.getId()).orElseThrow();
+        assertThat(loaded.getStatus().name()).isEqualTo("SUCCESS");
+        assertThat(loaded.getProductName()).isEqualTo(loaded.getNickname());
+    }
 
     @BeforeEach
     void setUp() {

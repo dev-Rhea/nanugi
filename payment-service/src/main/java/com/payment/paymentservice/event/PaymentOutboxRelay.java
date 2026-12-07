@@ -2,7 +2,7 @@ package com.payment.paymentservice.event;
 
 import com.payment.paymentservice.domain.PaymentOutbox;
 import com.payment.paymentservice.domain.PaymentOutbox.OutboxStatus;
-import com.payment.paymentservice.lock.DistributedLock;
+import com.payment.common.lock.DistributedLock;
 import com.payment.paymentservice.repository.PaymentOutboxRepository;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -26,7 +26,7 @@ public class PaymentOutboxRelay {
     private final PaymentOutboxItemProcessor itemProcessor;
 
     @Scheduled(fixedDelayString = "${payment.outbox.relay-interval-ms:5000}")
-    @DistributedLock(key = "'lock:payment-outbox-relay'", waitTime = 0, throwOnFailure = false)
+    @DistributedLock(key = "'lock:payment-outbox-relay'", waitTime = 0)
     public void relay() {
         List<PaymentOutbox> pendingItems = outboxRepository
             .findByStatusAndNextRetryAtBeforeOrderByCreatedAtAsc(OutboxStatus.PENDING, LocalDateTime.now());

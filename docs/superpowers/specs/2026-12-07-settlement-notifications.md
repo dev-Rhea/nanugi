@@ -2,7 +2,7 @@
 
 사용자 요구: Claude로 정산 안내문을 생성하고 실제 정산 내역과 키워드 대조, 실패 시 자동 재생성, 정산자 직접 입력·생략, 참가자별 카카오 금액·계좌·링크 발송 및 (eventId, 참가자) SETNX 중복 억제, RetryTemplate과 1분 재발행 및 관리자 조회·수동 재시도.
 
-현재 feature/payment(eb22941)와 원격 dev(a4a635d)를 비교했다. 원격 auth-service의 SETNX와 역할 기반 관리자 인가를 참조하되 현재 미추적 notification-service 및 다른 사용자 작업을 보존한다. 원격 전체 병합은 하지 않는다.
+현재 feature/payment(eb22941)와 원격 dev(a4a635d)를 비교했다. 원격 auth-service의 SETNX와 역할 기반 관리자 인가를 참조하되 현재 미추적 notification-service 및 다른 사용자 작업을 보존한다. 최초 구현에서는 원격 전체 병합을 하지 않았으며, 이후 사용자 요청으로 dev를 통합했다.
 
 - POST /api/settlements/{id}/summary: 정산자만 생성 가능. 실제 제목·총액·참가자별 금액을 Claude에 전달하고 계좌 등 개인정보는 전달하지 않는다. 키워드 대조에 실패하거나 API 오류면 최대 3회 재생성한다. 끝내 실패하면 미검증 문구 없이 실패 결과를 반환한다.
 - PUT /api/settlements/{id}/summary: 정산자가 직접 입력하거나 null/빈 문자열로 생략. 생성 API는 후보만 반환하며 저장은 선택 API를 거친다. 저장된 문구는 알림에 포함한다.

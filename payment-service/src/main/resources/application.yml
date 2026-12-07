@@ -5,9 +5,9 @@ spring:
   application:
     name: payment-service
   datasource:
-    url: ${PAYMENT_DATABASE_URL}
-    username: ${PAYMENT_DATABASE_USERNAME}
-    password: ${PAYMENT_DATABASE_PASSWORD}
+    url: ${PAYMENT_DATABASE_URL:${DATABASE_URL:jdbc:postgresql://localhost:5432/nanugi}}
+    username: ${PAYMENT_DATABASE_USERNAME:${DATABASE_USERNAME:postgres}}
+    password: ${PAYMENT_DATABASE_PASSWORD:${DATABASE_PASSWORD:postgres}}
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
@@ -18,10 +18,10 @@ spring:
         format_sql: true
   data:
     redis:
-      host: ${PAYMENT_REDIS_HOST}
-      port: ${PAYMENT_REDIS_PORT}
+      host: ${PAYMENT_REDIS_HOST:${REDIS_HOST:localhost}}
+      port: ${PAYMENT_REDIS_PORT:${REDIS_PORT:6379}}
   kafka:
-    bootstrap-servers: ${PAYMENT_KAFKA_BOOTSTRAP_SERVERS}
+    bootstrap-servers: ${PAYMENT_KAFKA_BOOTSTRAP_SERVERS:${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}}
   batch:
     jdbc:
       initialize-schema: always
@@ -35,6 +35,9 @@ kafka:
   topic:
     settlement-notification: settlement.notification
     settlement-reminder: settlement.reminder
+    group-buy-payment-request: group-buy.payment.request
+    participant-payment-success: participant.payment.success
+    participant-payment-failed: participant.payment.failed
     group-buy-payment-success: group-buy.payment.success
     group-buy-payment-failed: group-buy.payment.failed
     group-buy-delivery-complete: group-buy.delivery.complete
@@ -69,7 +72,7 @@ payment:
   outbox:
     relay-interval-ms: 5000
   encryption:
-    key: ${PAYMENT_ENCRYPTION_KEY}
+    key: ${PAYMENT_ENCRYPTION_KEY:${BILLING_KEY_SECRET}}
 
 ocr:
   kakao:
@@ -88,3 +91,6 @@ anthropic:
 settlement:
   summary:
     max-attempts: 3
+
+billing-key:
+  encryption-secret: ${BILLING_KEY_SECRET}
