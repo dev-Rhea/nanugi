@@ -12,6 +12,8 @@ import lombok.Getter;
 public class GroupBuyParticipantResponse {
 
     private Long id;
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private String participantAccessToken;
     private String kakaoUuid;
     private String nickname;
     private boolean billingKeyRegistered;
@@ -24,7 +26,12 @@ public class GroupBuyParticipantResponse {
     private LocalDateTime createdAt;
 
     public static GroupBuyParticipantResponse from(GroupBuyParticipant participant) {
+        return from(participant, null);
+    }
+
+    public static GroupBuyParticipantResponse from(GroupBuyParticipant participant, String accessToken) {
         return GroupBuyParticipantResponse.builder()
+            .participantAccessToken(accessToken)
             .id(participant.getId())
             .kakaoUuid(participant.getKakaoUuid())
             .nickname(participant.getNickname())

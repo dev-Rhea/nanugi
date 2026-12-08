@@ -55,8 +55,14 @@ class BatchPaymentJobConfigTest {
     @MockitoBean
     private ParticipantPaymentExecutor participantPaymentExecutor;
 
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    private com.payment.paymentservice.repository.GroupBuyParticipantRepository sharedParticipants;
+
     @BeforeEach
     void setUp() {
+        org.mockito.Mockito.when(sharedParticipants.findByIdAndGroupBuy_Id(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyLong()))
+            .thenAnswer(call -> java.util.Optional.of(com.payment.common.domain.GroupBuyParticipant.builder()
+                .nickname("participant").kakaoUuid("uuid").build()));
         jobLauncherTestUtils.setJob(batchPaymentJob);
         paymentBatchItemRepository.deleteAll();
     }
@@ -121,6 +127,44 @@ class BatchPaymentJobConfigTest {
         assertThat(paymentBatchItemRepository.findByGroupBuyId(groupBuyId)).hasSize(120)
             .allMatch(item -> item.getStatus() == PaymentBatchItemStatus.PAID);
         verify(participantPaymentExecutor, times(120)).executeParticipantPayment(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void failedChunkReusesThePersistedOrderIdOnRestart() throws Exception {
+        Long group = 2001L;
+        var staged = stage(group, 1L, "participant");
+        java.util.List<String> attempts = new java.util.ArrayList<>();
+        when(participantPaymentExecutor.executeParticipantPayment(any(), any(), any(), any(), any(), any()))
+            .thenAnswer(call -> {
+                String orderId = call.getArgument(3);
+                attempts.add(orderId);
+                assertThat(paymentBatchItemRepository.findById(staged.getId()).orElseThrow().getOrderId()).isEqualTo(orderId);
+                if (attempts.size() == 1) throw new IllegalStateException("uncertain PG response");
+                return PaymentResult.success("payment", orderId, BigDecimal.TEN, "receipt");
+            });
+        var first = jobLauncherTestUtils.launchJob(groupBuyIdParams(group));
+        assertThat(first.getStatus()).isEqualTo(BatchStatus.FAILED);
+        var second = jobLauncherTestUtils.launchJob(groupBuyIdParams(group));
+        assertThat(second.getStatus()).isEqualTo(BatchStatus.COMPLETED);
+        assertThat(attempts).hasSize(2);
+        assertThat(attempts.get(0)).isNotBlank().isEqualTo(attempts.get(1));
+    }
+
+    @Test
+    void restartAfterCommittedChunkDoesNotSkipRemainingPendingParticipants() throws Exception {
+        Long group=2002L;
+        for(long id=1;id<=120;id++) stage(group,id,"participant-"+id);
+        var failOnce=new java.util.concurrent.atomic.AtomicBoolean(true);
+        when(participantPaymentExecutor.executeParticipantPayment(any(),any(),any(),any(),any(),any()))
+            .thenAnswer(call -> {
+                if(Long.valueOf(51).equals(call.getArgument(1)) && failOnce.getAndSet(false))
+                    throw new IllegalStateException("uncertain payment after first chunk committed");
+                return PaymentResult.success("pay",call.getArgument(3),BigDecimal.TEN,"receipt");
+            });
+        assertThat(jobLauncherTestUtils.launchJob(groupBuyIdParams(group)).getStatus()).isEqualTo(BatchStatus.FAILED);
+        assertThat(paymentBatchItemRepository.findByGroupBuyId(group).stream().filter(i->i.getStatus()==PaymentBatchItemStatus.PAID).count()).isEqualTo(50);
+        assertThat(jobLauncherTestUtils.launchJob(groupBuyIdParams(group)).getStatus()).isEqualTo(BatchStatus.COMPLETED);
+        assertThat(paymentBatchItemRepository.findByGroupBuyId(group)).allMatch(i->i.getStatus()==PaymentBatchItemStatus.PAID);
     }
 
     private JobParameters groupBuyIdParams(Long groupBuyId) {

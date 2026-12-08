@@ -51,7 +51,7 @@ public class GroupBuyPaymentService {
     private final PaymentGateway paymentGateway;
     private final KafkaTemplate<String, Object> kafkaTemplate;
     private final RetryTemplate kafkaRetryTemplate;
-    private final PaymentEventOutboxRepository paymentEventOutboxRepository;
+    private final com.payment.paymentservice.event.BatchCompletionPublisher completion;
     private final PaymentBatchItemRepository paymentBatchItemRepository;
     private final JobLauncher jobLauncher;
     private final Job batchPaymentJob;
@@ -70,10 +70,12 @@ public class GroupBuyPaymentService {
      * 단건 결제 처리. 같은 orderId로 재시도/중복 요청이 동시에 들어와도
      * 참가자 단위 락과 동일한 네이밍(payment:*)으로 직렬화한다.
      */
-    @DistributedLock(key = "'single:' + #request.orderId()", waitTime = 0, leaseTime = 30)
+    @DistributedLock(key = "'single:' + #request.orderId()", waitTime = 0, leaseTime = 60)
     public PaymentResponse processPayment(ProcessPaymentRequest request) {
+        com.payment.common.validation.WonAmounts.require(request.amount());
         PaymentResult result = paymentGateway.processPayment(
             request.billingKey(),
+            request.customerKey(),
             request.orderId(),
             request.amount(),
             request.orderName()
@@ -99,6 +101,11 @@ public class GroupBuyPaymentService {
      */
     @DistributedLock(key = "'batch-payment:' + #request.groupBuyId()", waitTime = 3, leaseTime = 60)
     public BatchPaymentResponse processBatchPayment(BatchPaymentRequest request) {
+        com.payment.common.validation.WonAmounts.require(request.pricePerPerson());
+        if(request.groupBuyId()==null||request.participants()==null||request.participants().isEmpty()
+            ||request.participants().stream().anyMatch(p->p==null||p.participantId()==null||p.billingKey()==null||p.billingKey().isBlank())
+            ||request.participants().stream().map(p->p.participantId()).distinct().count()!=request.participants().size())
+            throw new CustomException(CustomErrorCode.INVALID_REQUEST);
         Long groupBuyId = request.groupBuyId();
 
         stageBatchItems(request);
@@ -137,10 +144,10 @@ public class GroupBuyPaymentService {
         Long groupBuyId = request.groupBuyId();
 
         for (ParticipantPaymentInfo participant : request.participants()) {
-            boolean alreadyStaged = paymentBatchItemRepository
-                .findByGroupBuyIdAndParticipantId(groupBuyId, participant.participantId())
-                .isPresent();
-            if (alreadyStaged) {
+            var existing = paymentBatchItemRepository.findByGroupBuyIdAndParticipantId(groupBuyId, participant.participantId());
+            if (existing.isPresent()) {
+                existing.get().ensureOrderId();
+                paymentBatchItemRepository.saveAndFlush(existing.get());
                 continue;
             }
 
@@ -200,16 +207,7 @@ public class GroupBuyPaymentService {
      * 발행 실패"만 재시도 가능한 상태로 보존한다.
      */
     private void publishPaymentSuccess(Long groupBuyId) {
-        PaymentSuccessEvent event = new PaymentSuccessEvent(groupBuyId, LocalDateTime.now());
-
-        boolean success = sendWithRetry(groupBuyId.toString(), event);
-
-        if (success) {
-            log.info("Payment success event published: groupBuyId={}", groupBuyId);
-        } else {
-            saveToOutbox(groupBuyId, event, "Kafka send failed after retries");
-            log.warn("Payment success event saved to outbox for retry: groupBuyId={}", groupBuyId);
-        }
+        completion.enqueueIfComplete(groupBuyId);
     }
 
     private boolean sendWithRetry(String key, PaymentSuccessEvent event) {
@@ -229,22 +227,6 @@ public class GroupBuyPaymentService {
         } catch (Exception e) {
             log.error("All Kafka send retries exhausted for payment success event: key={}", key, e);
             return false;
-        }
-    }
-
-    private void saveToOutbox(Long groupBuyId, PaymentSuccessEvent event, String errorMessage) {
-        try {
-            String payload = objectMapper.writeValueAsString(event);
-            PaymentEventOutbox outbox = PaymentEventOutbox.builder()
-                .groupBuyId(groupBuyId)
-                .eventType(PaymentEventType.PAYMENT_SUCCESS)
-                .payload(payload)
-                .maxRetries(maxOutboxRetries)
-                .build();
-            outbox.markFailed(errorMessage);
-            paymentEventOutboxRepository.save(outbox);
-        } catch (JsonProcessingException e) {
-            log.error("Failed to serialize payment success event for outbox: groupBuyId={}", groupBuyId, e);
         }
     }
 

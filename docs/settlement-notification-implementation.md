@@ -81,3 +81,7 @@ IntelliJ `PaymentServiceApplication`의 환경변수에서 키를 읽어 별도 
 - 원격 dev의 Embedded Kafka 소비자 테스트, 빌링키 이벤트 미포함 검증, 기존 DB 호환 회귀, 120명 배치 처리, 실제 Redis 중복 억제·공통 락 검증을 포함한다.
 
 - 통합 후 IntelliJ 키를 사용한 실제 Claude 스모크 테스트도 성공했다. 생성 HTTP 200, verified=true, attempts=1, 선택·생략 HTTP 200. 임시 H2/HTTP 서버를 사용했으며 카카오 실발송은 하지 않았다.
+
+## 2026-12-08 후속 보완
+
+현재 코드는 [신뢰성 보완 기록](reliability-hardening.md)을 따릅니다. 추가된 NotificationLog의 eventId·수신자별 SENT 기록이 유지되면 Redis TTL 이후에도 재발송을 건너뜁니다. 공동구매 결제 요청과 전건 완료도 트랜잭션 Outbox로 전환했으며 PG 재시도에 고정 주문번호·customerKey·Idempotency-Key를 사용합니다. 위 과거 검증 수치와 한계는 해당 시점 기록입니다.

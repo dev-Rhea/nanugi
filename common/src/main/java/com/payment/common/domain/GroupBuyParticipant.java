@@ -49,6 +49,13 @@ public class GroupBuyParticipant {
     @Convert(converter = BillingKeyConverter.class)
     private String billingKey;
 
+    private String billingCustomerKey;
+
+    @Column(length = 64)
+    private String accessTokenHash;
+
+    public void assignAccessTokenHash(String hash) { this.accessTokenHash = hash; }
+
     private boolean billingKeyRegistered;
 
     // 카드 정보 (마스킹)
@@ -113,6 +120,11 @@ public class GroupBuyParticipant {
         this.billingKeyRegistered = true;
         this.paymentStatus = ParticipantPaymentStatus.PAYMENT_RESERVED;
         this.updatedAt = LocalDateTime.now();
+    }
+
+    public void registerBillingKey(String billingKey, String customerKey, String cardCompany, String maskedNumber) {
+        registerBillingKey(billingKey, cardCompany, maskedNumber);
+        this.billingCustomerKey = customerKey;
     }
 
     public void markPaymentSuccess(BigDecimal amount, String paymentKey, String receiptUrl) {

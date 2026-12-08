@@ -37,7 +37,7 @@ public class ParticipantController {
     public ResponseEntity<ParticipantResponse> addParticipant(
         @PathVariable Long settlementId,
         @AuthenticationPrincipal Long memberId,
-        @RequestBody AddParticipantRequest request) {
+        @jakarta.validation.Valid @RequestBody AddParticipantRequest request) {
         ParticipantResponse response = settlementService.addParticipant(settlementId, memberId, request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
@@ -47,7 +47,7 @@ public class ParticipantController {
         @PathVariable Long settlementId,
         @PathVariable Long participantId,
         @AuthenticationPrincipal Long memberId,
-        @RequestBody UpdateParticipantRequest request) {
+        @jakarta.validation.Valid @RequestBody UpdateParticipantRequest request) {
         ParticipantResponse response = settlementService.updateParticipant(settlementId, participantId, memberId, request);
         return ResponseEntity.ok(response);
     }

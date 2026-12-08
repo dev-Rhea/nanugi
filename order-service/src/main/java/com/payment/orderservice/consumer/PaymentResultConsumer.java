@@ -16,12 +16,15 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class PaymentResultConsumer {
 
+    private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
     private final GroupBuyRepository groupBuyRepository;
     private final OrderEventPublisher eventPublisher;
 
     @Transactional
     @KafkaListener(topics = "group-buy.payment.success", groupId = "order-service-group")
-    public void handlePaymentSuccess(PaymentSuccessEvent event) {
+    public void handlePaymentSuccess(String payload) {
+        var event = com.payment.common.messaging.EventPayloadReader.read(objectMapper, payload, PaymentSuccessEvent.class);
+        com.payment.common.messaging.EventPayloadReader.require(event.groupBuyId() != null && event.groupBuyId() > 0 && event.completedAt() != null);
         log.info("Received PaymentSuccessEvent: groupBuyId={}", event.groupBuyId());
 
         groupBuyRepository.findByIdWithParticipants(event.groupBuyId())
@@ -43,5 +46,6 @@ public class PaymentResultConsumer {
             );
     }
 
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
     public record PaymentSuccessEvent(Long groupBuyId, LocalDateTime completedAt) {}
 }

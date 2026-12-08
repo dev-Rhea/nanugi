@@ -35,10 +35,11 @@ public class DeliveryService {
     private final GroupBuyDeliveryRepository deliveryRepository;
     private final DeliveryTrackingService trackingService;
     private final OrderEventPublisher eventPublisher;
+    private final ParticipantAccessService participantAccess;
 
     @Transactional
     public GroupBuyParticipantResponse submitShippingInfo(String shareToken, String kakaoUuid,
-                                                           SubmitShippingInfoRequest request) {
+                                                           SubmitShippingInfoRequest request, Long memberId, String accessToken) {
         GroupBuy groupBuy = groupBuyRepository.findByShareTokenWithParticipants(shareToken)
             .orElseThrow(() -> new CustomException(CustomErrorCode.NOT_FOUND));
 
@@ -49,6 +50,8 @@ public class DeliveryService {
         GroupBuyParticipant participant = participantRepository
             .findByGroupBuyIdAndKakaoUuid(groupBuy.getId(), kakaoUuid)
             .orElseThrow(() -> new CustomException(CustomErrorCode.NOT_FOUND));
+
+        participantAccess.require(participant, memberId, accessToken);
 
         if (participant.getPaymentStatus() != ParticipantPaymentStatus.PAID) {
             throw new CustomException(CustomErrorCode.INVALID_REQUEST);

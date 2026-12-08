@@ -57,3 +57,6 @@ feign:
       url: ${PRODUCT_SERVICE_URL:http://localhost:8083}
     payment-service:
       url: ${PAYMENT_SERVICE_URL:http://localhost:8081}
+
+internal:
+  service-key: ${INTERNAL_SERVICE_KEY:}

@@ -77,6 +77,7 @@ class CalculationServiceTest {
     void remainder_참여자없음() {
         Settlement settlement = mock(Settlement.class);
         when(settlement.getParticipants()).thenReturn(List.of());
+        when(settlement.getTotalAmount()).thenReturn(new BigDecimal("10000"));
 
         BigDecimal remainder = calculationService.calculateRemainder(settlement);
 

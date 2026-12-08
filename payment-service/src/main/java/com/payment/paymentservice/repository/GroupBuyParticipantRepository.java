@@ -10,5 +10,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
  */
 public interface GroupBuyParticipantRepository extends JpaRepository<GroupBuyParticipant, Long> {
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    java.util.Optional<GroupBuyParticipant> findByIdAndGroupBuy_Id(Long participantId, Long groupBuyId);
+
     List<GroupBuyParticipant> findAllByGroupBuy_Id(Long groupBuyId);
 }

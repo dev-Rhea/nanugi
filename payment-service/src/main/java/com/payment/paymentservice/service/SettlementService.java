@@ -35,6 +35,8 @@ public class SettlementService {
 
     @Transactional
     public SettlementResponse createSettlement(Long memberId, CreateSettlementRequest request) {
+        com.payment.common.validation.WonAmounts.require(request.getTotalAmount());
+        validateParticipants(request.getParticipants());
         Member host = memberRepository.findById(memberId)
             .orElseThrow(() -> new CustomException(CustomErrorCode.NOT_FOUND));
 
@@ -93,6 +95,8 @@ public class SettlementService {
 
     @Transactional
     public SettlementResponse updateSettlement(Long settlementId, Long memberId, UpdateSettlementRequest request) {
+        com.payment.common.validation.WonAmounts.require(request.getTotalAmount());
+        validateParticipants(request.getParticipants());
         Settlement settlement = settlementRepository.findByIdWithParticipants(settlementId)
             .orElseThrow(() -> new CustomException(CustomErrorCode.NOT_FOUND));
 
@@ -128,9 +132,9 @@ public class SettlementService {
                 settlement.addParticipant(participant);
             }
 
-            calculationService.calculateAmounts(settlement);
         }
 
+        calculationService.calculateAmounts(settlement);
         log.info("Settlement updated: id={}", settlementId);
 
         return SettlementResponse.from(settlement);
@@ -322,5 +326,12 @@ public class SettlementService {
         log.info("Settlement cancelled: id={}, previousStatus={}", settlementId, currentStatus);
 
         return SettlementResponse.from(settlement);
+    }
+    private void validateParticipants(List<CreateSettlementRequest.ParticipantRequest> participants) {
+        if(participants==null)return;
+        java.util.Set<String> ids=new java.util.HashSet<>();
+        for(var person:participants)if(person==null||person.getKakaoUuid()==null||person.getKakaoUuid().isBlank()
+            ||person.getNickname()==null||person.getNickname().isBlank()||!ids.add(person.getKakaoUuid()))
+            throw new CustomException(CustomErrorCode.INVALID_REQUEST);
     }
 }

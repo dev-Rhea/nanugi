@@ -62,7 +62,7 @@ class GroupBuyPaymentServiceTest {
     private KafkaTemplate<String, Object> kafkaTemplate;
 
     @Mock
-    private PaymentEventOutboxRepository paymentEventOutboxRepository;
+    private com.payment.paymentservice.event.BatchCompletionPublisher completion;
 
     @Mock
     private PaymentBatchItemRepository paymentBatchItemRepository;
@@ -87,7 +87,7 @@ class GroupBuyPaymentServiceTest {
         retryTemplate.setRetryPolicy(retryPolicy);
 
         service = new GroupBuyPaymentService(
-            paymentGateway, kafkaTemplate, retryTemplate, paymentEventOutboxRepository,
+            paymentGateway, kafkaTemplate, retryTemplate, completion,
             paymentBatchItemRepository, jobLauncher, batchPaymentJob, objectMapper);
 
         ReflectionTestUtils.setField(service, "paymentSuccessTopic", "group-buy.payment.success");
@@ -116,7 +116,6 @@ class GroupBuyPaymentServiceTest {
     @Test
     void stagesEachNewParticipantExactlyOnce() {
         when(paymentBatchItemRepository.findByGroupBuyId(100L)).thenReturn(List.of(paidItem()));
-        stubKafkaSend(CompletableFuture.completedFuture(mockSendResult()));
 
         service.processBatchPayment(sampleRequest());
 
@@ -131,7 +130,6 @@ class GroupBuyPaymentServiceTest {
         when(paymentBatchItemRepository.findByGroupBuyIdAndParticipantId(100L, 1L))
             .thenReturn(Optional.of(paidItem()));
         when(paymentBatchItemRepository.findByGroupBuyId(100L)).thenReturn(List.of(paidItem()));
-        stubKafkaSend(CompletableFuture.completedFuture(mockSendResult()));
 
         service.processBatchPayment(sampleRequest());
 
@@ -139,32 +137,12 @@ class GroupBuyPaymentServiceTest {
     }
 
     @Test
-    void whenKafkaSendSucceeds_doesNotWriteToOutbox() {
+    void allSuccessfulParticipantsQueueCompletionWithoutPublishingDirectly() {
         when(paymentBatchItemRepository.findByGroupBuyId(100L)).thenReturn(List.of(paidItem()));
-        stubKafkaSend(CompletableFuture.completedFuture(mockSendResult()));
-
-        BatchPaymentResponse response = service.processBatchPayment(sampleRequest());
-
+        var response=service.processBatchPayment(sampleRequest());
         assertThat(response.allSuccess()).isTrue();
-        verify(paymentEventOutboxRepository, never()).save(any());
-    }
-
-    @Test
-    void whenKafkaSendFailsAfterRetries_savesEventToOutbox() {
-        when(paymentBatchItemRepository.findByGroupBuyId(100L)).thenReturn(List.of(paidItem()));
-        stubKafkaSend(CompletableFuture.failedFuture(new RuntimeException("broker unavailable")));
-
-        BatchPaymentResponse response = service.processBatchPayment(sampleRequest());
-
-        assertThat(response.allSuccess()).isTrue();
-
-        ArgumentCaptor<PaymentEventOutbox> captor = ArgumentCaptor.forClass(PaymentEventOutbox.class);
-        verify(paymentEventOutboxRepository).save(captor.capture());
-
-        PaymentEventOutbox saved = captor.getValue();
-        assertThat(saved.getGroupBuyId()).isEqualTo(100L);
-        assertThat(saved.getEventType()).isEqualTo(PaymentEventType.PAYMENT_SUCCESS);
-        assertThat(saved.getPayload()).contains("\"groupBuyId\":100");
+        verify(completion).enqueueIfComplete(100L);
+        verify(kafkaTemplate, never()).send(anyString(), anyString(), any());
     }
 
     @Test

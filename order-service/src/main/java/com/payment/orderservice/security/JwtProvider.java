@@ -1,5 +1,6 @@
 package com.payment.orderservice.security;
 
+import com.payment.common.domain.Role;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.Jwts;
@@ -16,6 +17,8 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 public class JwtProvider {
+
+    private static final String ROLE_CLAIM = "role";
 
     private final SecretKey key;
 
@@ -50,5 +53,26 @@ public class JwtProvider {
             .parseSignedClaims(token)
             .getPayload();
         return Long.parseLong(claims.getSubject());
+    }
+
+    /**
+     * 토큰의 role 클레임을 읽는다. 클레임이 없거나(역할 도입 전 토큰) 알 수 없는 값이면 USER로 본다.
+     */
+    public Role getRoleFromToken(String token) {
+        String role = Jwts.parser()
+            .verifyWith(key)
+            .build()
+            .parseSignedClaims(token)
+            .getPayload()
+            .get(ROLE_CLAIM, String.class);
+        if (role == null) {
+            return Role.USER;
+        }
+        try {
+            return Role.valueOf(role);
+        } catch (IllegalArgumentException e) {
+            log.warn("Unknown role claim in token: {}", role);
+            return Role.USER;
+        }
     }
 }

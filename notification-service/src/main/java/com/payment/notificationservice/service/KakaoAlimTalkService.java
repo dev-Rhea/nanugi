@@ -44,21 +44,43 @@ public class KakaoAlimTalkService {
     private void send(String eventId, Long settlementId, Long hostId, String hostName,
         String bank, String accountNumber, String shareToken, String summary,
         NotificationType type, List<Recipient> recipients) {
+        recipients = recipients.stream().filter(recipient -> logEntry(eventId,settlementId,recipient,type).getStatus()
+            != NotificationLog.NotificationStatus.SENT).toList();
+        if (recipients.isEmpty()) return;
         String token;
         try {
             var response = authServiceClient.getKakaoToken(internalServiceKey, hostId);
             token = response == null ? null : response.kakaoAccessToken();
         } catch (Exception e) {
+            token = null;
+        }
+        if (token == null || token.isBlank()) {
+            for (Recipient recipient : recipients) {
+                var entry = logEntry(eventId,settlementId,recipient,type);
+                if (entry.getStatus() == NotificationLog.NotificationStatus.SENT) continue;
+                entry.beginAttempt();
+                entry.markFailed("Host token unavailable");
+                logRepository.save(entry);
+            }
             throw new IllegalStateException("Host token unavailable");
         }
-        if (token == null || token.isBlank()) throw new IllegalStateException("Host token unavailable");
         int failed = 0;
         for (Recipient recipient : recipients) {
-            var claim = deduplicator.claim(eventId, recipient.uuid());
-            if (claim.state() == NotificationDeduplicator.State.SENT) continue;
+            NotificationLog entry = logEntry(eventId,settlementId,recipient,type);
+            if (entry.getStatus() == NotificationLog.NotificationStatus.SENT) continue;
+            NotificationDeduplicator.Claim claim;
+            try { claim = deduplicator.claim(eventId, recipient.uuid()); }
+            catch (Exception e) {
+                entry.markFailed("Delivery deferred: Redis unavailable");
+                logRepository.save(entry);
+                failed++; continue;
+            }
+            if (claim.state() == NotificationDeduplicator.State.SENT) {
+                entry.markSent(); logRepository.save(entry); continue;
+            }
             if (claim.state() == NotificationDeduplicator.State.BUSY) { failed++; continue; }
-            NotificationLog entry = NotificationLog.builder().settlementId(settlementId)
-                .recipientUuid(recipient.uuid()).recipientNickname(recipient.nickname()).type(type).build();
+            entry.beginAttempt();
+            entry = logRepository.saveAndFlush(entry);
             boolean sent = false;
             try {
                 String template = type == NotificationType.PAYMENT_REMINDER
@@ -73,17 +95,23 @@ public class KakaoAlimTalkService {
                 // 외부 API 오류 본문에는 토큰 또는 계좌 정보가 포함될 수 있다.
             }
             if (sent) {
-                deduplicator.complete(claim);
                 entry.markSent();
+                logRepository.save(entry);
+                deduplicator.complete(claim);
             } else {
                 failed++;
                 entry.markFailed("Kakao delivery failed");
+                logRepository.save(entry);
                 deduplicator.release(claim);
             }
-            // 외부 호출을 감싼 DB 트랜잭션 대신 참가자별로 저장한다.
-            logRepository.save(entry);
         }
         if (failed > 0) throw new IllegalStateException("Kakao delivery failed for " + failed + " recipient(s)");
+    }
+
+    private NotificationLog logEntry(String eventId,Long settlementId,Recipient recipient,NotificationType type) {
+        return logRepository.findByEventIdAndRecipientUuid(eventId,recipient.uuid()).orElseGet(() ->
+            NotificationLog.builder().eventId(eventId).settlementId(settlementId)
+                .recipientUuid(recipient.uuid()).recipientNickname(recipient.nickname()).type(type).build());
     }
 
     private record Recipient(String uuid, String nickname, BigDecimal amount) {}

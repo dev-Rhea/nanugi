@@ -1,12 +1,8 @@
 package com.payment.orderservice.dto.request;
-
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-
-@Getter
-@NoArgsConstructor
+import jakarta.validation.constraints.*;
+import lombok.*;
+@Getter @NoArgsConstructor
 public class RegisterBillingKeyRequest {
-    private String billingKey;
-    private String cardCompany;
-    private String cardNumberMasked;
+    @NotBlank private String authKey;
+    @NotBlank @Size(min=22,max=255) private String customerKey;
 }

@@ -19,6 +19,15 @@ public interface PaymentGateway {
      */
     PaymentResult processPayment(String billingKey, String orderId, BigDecimal amount, String orderName);
 
+    default PaymentResult processPayment(String billingKey, String customerKey, String orderId,
+                                         BigDecimal amount, String orderName) {
+        return processPayment(billingKey, orderId, amount, orderName);
+    }
+
+    default com.payment.common.dto.BillingRegistrationResult issueBillingKey(String authKey, String customerKey) {
+        throw new UnsupportedOperationException("Billing registration not supported");
+    }
+
     /**
      * 결제 취소/환불
      *

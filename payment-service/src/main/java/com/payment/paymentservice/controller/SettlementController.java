@@ -29,7 +29,7 @@ public class SettlementController {
     @PostMapping
     public ResponseEntity<SettlementResponse> createSettlement(
         @AuthenticationPrincipal Long memberId,
-        @RequestBody CreateSettlementRequest request) {
+        @jakarta.validation.Valid @RequestBody CreateSettlementRequest request) {
         SettlementResponse response = settlementService.createSettlement(memberId, request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
@@ -53,7 +53,7 @@ public class SettlementController {
     public ResponseEntity<SettlementResponse> updateSettlement(
         @PathVariable Long id,
         @AuthenticationPrincipal Long memberId,
-        @RequestBody UpdateSettlementRequest request) {
+        @jakarta.validation.Valid @RequestBody UpdateSettlementRequest request) {
         SettlementResponse response = settlementService.updateSettlement(id, memberId, request);
         return ResponseEntity.ok(response);
     }

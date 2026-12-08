@@ -15,6 +15,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class PublicController {
 
     private final SettlementService settlementService;
+    private final com.payment.paymentservice.service.LadderService ladderService;
+
+    @GetMapping("/settlements/{shareToken}/ladder")
+    public com.payment.paymentservice.dto.response.LadderResultResponse getLadder(@PathVariable String shareToken) {
+        return ladderService.getByShareToken(shareToken);
+    }
+
 
     @GetMapping("/settlements/{shareToken}")
     public ResponseEntity<SettlementResponse> getSettlementByShareToken(

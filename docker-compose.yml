@@ -114,6 +114,7 @@ services:
       DELIVERY_TRACKING_API_KEY: ${DELIVERY_TRACKING_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-haiku-4-5-20251001}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?INTERNAL_SERVICE_KEY 환경변수가 필요합니다}
       APP_BASE_URL: http://localhost:3000
     depends_on:
       postgres:
@@ -140,6 +141,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:-dGVzdC1zZWNyZXQta2V5LWZvci1qd3QtdG9rZW4tZ2VuZXJhdGlvbi1zaG91bGQtYmUtbG9uZy1lbm91Z2g=}
       BILLING_KEY_SECRET: ${BILLING_KEY_SECRET:?BILLING_KEY_SECRET 환경변수가 필요합니다. .env.example 참고}
       DELIVERY_TRACKING_API_KEY: ${DELIVERY_TRACKING_API_KEY:-}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?INTERNAL_SERVICE_KEY 환경변수가 필요합니다}
       APP_BASE_URL: http://localhost:3000
       PRODUCT_SERVICE_URL: http://product-service:8083
       PAYMENT_SERVICE_URL: http://payment-service:8081
@@ -191,6 +193,7 @@ services:
       NOTIFICATION_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       AUTH_SERVICE_URL: http://auth-service:8080
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?INTERNAL_SERVICE_KEY 환경변수가 필요합니다}
+      JWT_SECRET: ${JWT_SECRET:-dGVzdC1zZWNyZXQta2V5LWZvci1qd3QtdG9rZW4tZ2VuZXJhdGlvbi1zaG91bGQtYmUtbG9uZy1lbm91Z2g=}
       APP_BASE_URL: http://localhost:3000
     depends_on:
       postgres:

@@ -63,6 +63,7 @@ public class PaymentBatchItem {
     @Column(nullable = false)
     private PaymentBatchItemStatus status;
 
+    @Column(unique = true, length = 64)
     private String orderId;
 
     private String paymentKey;
@@ -86,6 +87,7 @@ public class PaymentBatchItem {
         this.productName = productName == null ? nickname : productName;
         this.amount = amount;
         this.status = PaymentBatchItemStatus.PENDING;
+        ensureOrderId();
         this.createdAt = LocalDateTime.now();
         this.updatedAt = LocalDateTime.now();
     }
@@ -98,7 +100,13 @@ public class PaymentBatchItem {
         return status == PaymentBatchItemStatus.PAID || status == PaymentBatchItemStatus.SUCCESS;
     }
 
+    public void ensureOrderId() {
+        if (orderId == null) this.orderId = "GB_" + java.util.UUID.randomUUID().toString().replace("-", "");
+    }
+
     public void assignOrderId(String orderId) {
+        if (id != null && this.orderId != null && !this.orderId.equals(orderId))
+            throw new IllegalStateException("Persisted payment orderId is immutable");
         this.orderId = orderId;
     }
 

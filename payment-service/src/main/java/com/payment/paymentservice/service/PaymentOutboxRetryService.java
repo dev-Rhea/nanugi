@@ -24,6 +24,14 @@ public class PaymentOutboxRetryService {
     private final PaymentEventOutboxRepository outboxRepository;
     private final GroupBuyPaymentService groupBuyPaymentService;
 
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public void dispatchById(Long id){
+        var event=outboxRepository.findByIdForUpdate(id).orElse(null);
+        if(event==null||event.getStatus()!=OutboxStatus.PENDING)return;
+        if(groupBuyPaymentService.sendFromOutbox(event))event.markSuccess();
+        else event.markFailed("Kafka publication failed");
+    }
+
     @Scheduled(fixedDelayString = "${payment.outbox.retry.interval-ms:60000}")
     @Transactional
     public void processFailedPaymentEvents() {

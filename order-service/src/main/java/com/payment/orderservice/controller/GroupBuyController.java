@@ -31,6 +31,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RequestHeader;
+import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/group-buys")
@@ -47,7 +49,7 @@ public class GroupBuyController {
         @AuthenticationPrincipal Long memberId,
         @RequestBody CreateGroupBuyRequest request) {
         GroupBuyResponse response = groupBuyService.createGroupBuy(memberId, request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        return ResponseEntity.status(HttpStatus.CREATED).cacheControl(org.springframework.http.CacheControl.noStore()).body(response);
     }
 
     @GetMapping
@@ -119,16 +121,18 @@ public class GroupBuyController {
     public ResponseEntity<GroupBuyParticipantResponse> joinGroupBuy(
         @PathVariable String shareToken,
         @AuthenticationPrincipal Long memberId,
-        @RequestBody JoinGroupBuyRequest request) {
+        @Valid @RequestBody JoinGroupBuyRequest request) {
         GroupBuyParticipantResponse response = groupBuyService.joinGroupBuy(shareToken, memberId, request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        return ResponseEntity.status(HttpStatus.CREATED).cacheControl(org.springframework.http.CacheControl.noStore()).body(response);
     }
 
     @DeleteMapping("/public/{shareToken}/leave")
     public ResponseEntity<Void> leaveGroupBuy(
         @PathVariable String shareToken,
-        @RequestParam String kakaoUuid) {
-        groupBuyService.leaveGroupBuy(shareToken, kakaoUuid);
+        @RequestParam String kakaoUuid,
+        @AuthenticationPrincipal Long memberId,
+        @RequestHeader(value = "X-Participant-Token", required = false) String accessToken) {
+        groupBuyService.leaveGroupBuy(shareToken, kakaoUuid, memberId, accessToken);
         return ResponseEntity.noContent().build();
     }
 
@@ -136,8 +140,10 @@ public class GroupBuyController {
     public ResponseEntity<GroupBuyParticipantResponse> registerBillingKey(
         @PathVariable String shareToken,
         @RequestParam String kakaoUuid,
-        @RequestBody RegisterBillingKeyRequest request) {
-        GroupBuyParticipantResponse response = groupBuyService.registerBillingKey(shareToken, kakaoUuid, request);
+        @Valid @RequestBody RegisterBillingKeyRequest request,
+        @AuthenticationPrincipal Long memberId,
+        @RequestHeader(value = "X-Participant-Token", required = false) String accessToken) {
+        GroupBuyParticipantResponse response = groupBuyService.registerBillingKey(shareToken, kakaoUuid, request, memberId, accessToken);
         return ResponseEntity.ok(response);
     }
 
@@ -171,8 +177,10 @@ public class GroupBuyController {
     public ResponseEntity<GroupBuyParticipantResponse> submitShippingInfo(
         @PathVariable String shareToken,
         @RequestParam String kakaoUuid,
-        @RequestBody SubmitShippingInfoRequest request) {
-        GroupBuyParticipantResponse response = deliveryService.submitShippingInfo(shareToken, kakaoUuid, request);
+        @RequestBody SubmitShippingInfoRequest request,
+        @AuthenticationPrincipal Long memberId,
+        @RequestHeader(value = "X-Participant-Token", required = false) String accessToken) {
+        GroupBuyParticipantResponse response = deliveryService.submitShippingInfo(shareToken, kakaoUuid, request, memberId, accessToken);
         return ResponseEntity.ok(response);
     }
 

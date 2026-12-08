@@ -123,6 +123,14 @@ public class LadderService {
     }
 
     @Transactional(readOnly = true)
+    public LadderResultResponse getByShareToken(String shareToken) {
+        Settlement settlement = settlementRepository.findByShareToken(shareToken)
+            .orElseThrow(() -> new CustomException(CustomErrorCode.NOT_FOUND));
+        return LadderResultResponse.from(ladderResultRepository.findBySettlementId(settlement.getId())
+            .orElseThrow(() -> new CustomException(CustomErrorCode.NOT_FOUND)));
+    }
+
+    @Transactional(readOnly = true)
     public LadderResultResponse getLadderResult(Long settlementId, Long memberId) {
         Settlement settlement = settlementRepository.findById(settlementId)
             .orElseThrow(() -> new CustomException(CustomErrorCode.NOT_FOUND));

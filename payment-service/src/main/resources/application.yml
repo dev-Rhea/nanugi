@@ -94,3 +94,6 @@ settlement:
 
 billing-key:
   encryption-secret: ${BILLING_KEY_SECRET}
+
+internal:
+  service-key: ${INTERNAL_SERVICE_KEY:}

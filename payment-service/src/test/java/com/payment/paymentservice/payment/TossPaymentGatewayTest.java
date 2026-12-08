@@ -62,6 +62,7 @@ class TossPaymentGatewayTest {
             }
             """;
 
+        expectUnknownOrder(orderId);
         server.expect(requestTo(BASE_URL + "/v1/billing/" + billingKey))
             .andExpect(method(HttpMethod.POST))
             .andExpect(header("Authorization", expectedBasicAuth()))
@@ -69,7 +70,7 @@ class TossPaymentGatewayTest {
             .andRespond(withSuccess(successJson, MediaType.APPLICATION_JSON));
 
         // when
-        PaymentGateway.PaymentResult result = gateway.processPayment(billingKey, orderId, amount, "공동구매 상품");
+        PaymentGateway.PaymentResult result = gateway.processPayment(billingKey, "issued-customer-key", orderId, amount, "공동구매 상품");
 
         // then
         assertThat(result.success()).isTrue();
@@ -95,6 +96,7 @@ class TossPaymentGatewayTest {
             }
             """;
 
+        expectUnknownOrder(orderId);
         server.expect(requestTo(BASE_URL + "/v1/billing/" + billingKey))
             .andExpect(method(HttpMethod.POST))
             .andRespond(withStatus(HttpStatus.BAD_REQUEST)
@@ -102,7 +104,7 @@ class TossPaymentGatewayTest {
                 .body(errorJson));
 
         // when
-        PaymentGateway.PaymentResult result = gateway.processPayment(billingKey, orderId, BigDecimal.valueOf(10000), "테스트");
+        PaymentGateway.PaymentResult result = gateway.processPayment(billingKey, "issued-customer-key", orderId, BigDecimal.valueOf(10000), "테스트");
 
         // then
         assertThat(result.success()).isFalse();
@@ -176,6 +178,7 @@ class TossPaymentGatewayTest {
         // given
         String expectedAuth = expectedBasicAuth();
 
+        expectUnknownOrder("ORD");
         server.expect(requestTo(BASE_URL + "/v1/billing/ANY_KEY"))
             .andExpect(header("Authorization", expectedAuth))
             .andRespond(withSuccess(
@@ -185,10 +188,17 @@ class TossPaymentGatewayTest {
                 MediaType.APPLICATION_JSON));
 
         // when
-        gateway.processPayment("ANY_KEY", "ORD", BigDecimal.valueOf(1000), "테스트");
+        gateway.processPayment("ANY_KEY", "issued-customer-key", "ORD", BigDecimal.valueOf(1000), "테스트");
 
         // then: authorization 헤더 검증은 위 expect에서 이미 수행
         server.verify();
+    }
+
+    private void expectUnknownOrder(String orderId) {
+        server.expect(requestTo(BASE_URL + "/v1/payments/orders/" + orderId))
+            .andExpect(method(HttpMethod.GET))
+            .andRespond(withStatus(HttpStatus.NOT_FOUND).contentType(MediaType.APPLICATION_JSON)
+                .body("{\"code\":\"NOT_FOUND_PAYMENT\"}"));
     }
 
     private String expectedBasicAuth() {

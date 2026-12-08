@@ -11,8 +11,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Slf4j
 @Service
@@ -20,6 +18,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class OrderEventPublisher {
 
     private final KafkaTemplate<String, Object> kafkaTemplate;
+    private final OrderOutboxService outbox;
 
     @Value("${kafka.topic.group-buy-payment-request:group-buy.payment.request}")
     private String paymentRequestTopic;
@@ -49,7 +48,7 @@ public class OrderEventPublisher {
      * <p>빌링키는 싣지 않는다. 엔티티에서 읽으면 복호화된 평문이므로, 브로커에 평문이 남지
      * 않도록 payment-service가 participantId로 DB에서 직접 읽는다.
      *
-     * <p>한계: 커밋 직후 발행이 실패하면 로그만 남는다(Outbox 미적용).
+     * <p>확정과 같은 트랜잭션에 Outbox를 저장하고, 커밋 후 발행·스케줄 재시도한다.
      */
     public void publishPaymentRequest(GroupBuy groupBuy) {
         PaymentRequestEvent event = new PaymentRequestEvent(
@@ -61,29 +60,7 @@ public class OrderEventPublisher {
                 .toList(),
             LocalDateTime.now()
         );
-        String key = groupBuy.getId().toString();
-
-        runAfterCommit(() -> {
-            try {
-                kafkaTemplate.send(paymentRequestTopic, key, event);
-                log.info("Payment request event published: groupBuyId={}", key);
-            } catch (Exception e) {
-                log.error("Failed to publish payment request event: groupBuyId={}", key, e);
-            }
-        });
-    }
-
-    private static void runAfterCommit(Runnable action) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            action.run();
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                action.run();
-            }
-        });
+        outbox.enqueue(paymentRequestTopic, groupBuy.getId(), event);
     }
 
     /**
@@ -179,12 +156,7 @@ public class OrderEventPublisher {
             groupBuy.getPaidAt()
         );
 
-        try {
-            kafkaTemplate.send(groupBuyCompletedTopic, groupBuy.getId().toString(), event);
-            log.info("GroupBuyCompleted event published: groupBuyId={}", groupBuy.getId());
-        } catch (Exception e) {
-            log.error("Failed to publish GroupBuyCompleted event: groupBuyId={}", groupBuy.getId(), e);
-        }
+        outbox.enqueue(groupBuyCompletedTopic, groupBuy.getId(), event);
     }
 
     /**
@@ -197,12 +169,7 @@ public class OrderEventPublisher {
             LocalDateTime.now()
         );
 
-        try {
-            kafkaTemplate.send(groupBuyCancelledTopic, groupBuy.getId().toString(), event);
-            log.info("GroupBuyCancelled event published: groupBuyId={}", groupBuy.getId());
-        } catch (Exception e) {
-            log.error("Failed to publish GroupBuyCancelled event: groupBuyId={}", groupBuy.getId(), e);
-        }
+        outbox.enqueue(groupBuyCancelledTopic, groupBuy.getId(), event);
     }
 
     private String extractDomain(String url) {

@@ -65,6 +65,8 @@ public class BatchPaymentJobConfig {
             @Value("#{jobParameters['groupBuyId']}") Long groupBuyId) {
         return new JpaCursorItemReaderBuilder<PaymentBatchItem>()
             .name("paymentBatchItemReader")
+            // 재시작 시 커밋된 행은 이미 PENDING 집합에서 빠져 있다. 이전 offset을 복원하지 않는다.
+            .saveState(false)
             .entityManagerFactory(entityManagerFactory)
             .queryString("SELECT p FROM PaymentBatchItem p WHERE p.groupBuyId = :groupBuyId "
                 + "AND p.status = :status ORDER BY p.id ASC")
@@ -78,8 +80,8 @@ public class BatchPaymentJobConfig {
             ParticipantPaymentExecutor participantPaymentExecutor,
             @Value("#{jobParameters['groupBuyId']}") Long groupBuyId) {
         return item -> {
-            String orderId = "GB%d_P%d_%s".formatted(
-                groupBuyId, item.getParticipantId(), UUID.randomUUID().toString().substring(0, 8));
+            String orderId = item.getOrderId();
+            if (orderId == null) throw new IllegalStateException("Payment orderId must be persisted before the job starts");
             String orderName = "[공동구매] %s - %s".formatted(item.getProductName(), item.getNickname());
 
             item.assignOrderId(orderId);
@@ -97,7 +99,9 @@ public class BatchPaymentJobConfig {
     }
 
     @Bean
-    public ParticipantPaymentWriter paymentBatchItemWriter(PaymentBatchItemRepository repository, PaymentEventPublisher publisher) {
-        return new ParticipantPaymentWriter(repository, publisher);
+    public ParticipantPaymentWriter paymentBatchItemWriter(PaymentBatchItemRepository repository, PaymentEventPublisher publisher,
+            com.payment.paymentservice.repository.GroupBuyParticipantRepository participants,
+            com.payment.paymentservice.event.BatchCompletionPublisher completion) {
+        return new ParticipantPaymentWriter(repository, publisher, participants, completion);
     }
 }

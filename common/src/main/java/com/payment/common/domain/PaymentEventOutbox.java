@@ -14,16 +14,10 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/**
- * 결제 이벤트(현재는 배치 결제 완료) 발행을 위한 Outbox. NotificationOutbox와 같은
- * 구조·재시도 전략을 공유한다 — 결제 성공 이벤트도 Kafka 발행이 즉시 실패하면
- * 로그만 남기고 끝나던 것을 이 Outbox로 보완한다. 결제 상태 변경 자체와 같은
- * DB 트랜잭션으로 묶여 원자적으로 커밋되는 범위는 아니며(배치 결제 흐름은 참가자별
- * 결제 상태를 DB에 쓰지 않는다), Kafka 발행 실패만 재시도 가능한 상태로 보존한다.
- */
+/** 전건 결제 성공 이벤트를 마지막 배치 청크의 결제 상태와 함께 저장하는 Outbox. */
 @Getter
 @Entity
-@Table(name = "payment_event_outbox")
+@Table(name = "payment_event_outbox", uniqueConstraints = @jakarta.persistence.UniqueConstraint(name="uk_payment_completion_event",columnNames={"group_buy_id","event_type"}))
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class PaymentEventOutbox {
 

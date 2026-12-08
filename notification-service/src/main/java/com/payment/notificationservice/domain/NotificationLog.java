@@ -16,13 +16,17 @@ import lombok.NoArgsConstructor;
 
 @Getter
 @Entity
-@Table(name = "notification_logs")
+@Table(name = "notification_logs", uniqueConstraints = @jakarta.persistence.UniqueConstraint(name="uk_notification_event_recipient",columnNames={"event_id", "recipient_uuid"}))
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class NotificationLog {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+    @Column(name="event_id") private String eventId;
+    private int attemptCount;
+    private LocalDateTime updatedAt;
+    @jakarta.persistence.Version private Long version;
 
     @Column(nullable = false)
     private Long settlementId;
@@ -47,8 +51,9 @@ public class NotificationLog {
     private LocalDateTime sentAt;
 
     @Builder
-    public NotificationLog(Long settlementId, String recipientUuid, String recipientNickname,
+    public NotificationLog(String eventId, Long settlementId, String recipientUuid, String recipientNickname,
                            NotificationType type) {
+        this.eventId = eventId;
         this.settlementId = settlementId;
         this.recipientUuid = recipientUuid;
         this.recipientNickname = recipientNickname;
@@ -57,12 +62,20 @@ public class NotificationLog {
         this.createdAt = LocalDateTime.now();
     }
 
+    public void beginAttempt() {
+        this.attemptCount++;
+        this.status = NotificationStatus.PENDING;
+        this.updatedAt = LocalDateTime.now();
+    }
     public void markSent() {
+        this.errorMessage = null;
+        this.updatedAt = LocalDateTime.now();
         this.status = NotificationStatus.SENT;
         this.sentAt = LocalDateTime.now();
     }
 
     public void markFailed(String errorMessage) {
+        this.updatedAt = LocalDateTime.now();
         this.status = NotificationStatus.FAILED;
         this.errorMessage = errorMessage;
     }

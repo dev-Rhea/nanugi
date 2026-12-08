@@ -171,6 +171,7 @@ class PaymentEventPublisherIdempotencyTest {
             .amount(BigDecimal.valueOf(30000))
             .build();
         // orderId = null (PENDING 상태)
+        item.assignOrderId(null);
         item.markSuccess(null, null);
         return item;
     }

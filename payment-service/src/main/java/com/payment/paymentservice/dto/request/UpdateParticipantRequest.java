@@ -7,5 +7,6 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 public class UpdateParticipantRequest {
 
+    @jakarta.validation.constraints.NotBlank
     private String nickname;
 }

@@ -18,12 +18,18 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class SettlementEventConsumer {
 
+    private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
     private final SpendingRecordRepository spendingRecordRepository;
     private final SpendingAggregationService aggregationService;
 
     @Transactional
     @KafkaListener(topics = "settlement-completed", groupId = "analysis-service-group")
-    public void handleSettlementCompleted(SettlementCompletedEvent event) {
+    public void handleSettlementCompleted(String payload) {
+        var event = com.payment.common.messaging.EventPayloadReader.read(objectMapper, payload, SettlementCompletedEvent.class);
+        com.payment.common.messaging.EventPayloadReader.require(event.getSettlementId() != null && event.getSettlementId() > 0 && event.getHostId() != null && event.getHostId() > 0 && event.getCompletedAt() != null
+            && event.getTitle() != null && !event.getTitle().isBlank()
+            && event.getTotalAmount() != null && event.getTotalAmount() > 0
+            && event.getAmountPerPerson() != null && event.getAmountPerPerson() >= 0 && event.getParticipantCount() > 0);
         log.info("Received SettlementCompletedEvent: settlementId={}", event.getSettlementId());
 
         spendingRecordRepository.findByTypeAndSourceId(SpendingType.SETTLEMENT, event.getSettlementId())
@@ -54,7 +60,9 @@ public class SettlementEventConsumer {
 
     @Transactional
     @KafkaListener(topics = "settlement-cancelled", groupId = "analysis-service-group")
-    public void handleSettlementCancelled(SettlementCancelledEvent event) {
+    public void handleSettlementCancelled(String payload) {
+        var event = com.payment.common.messaging.EventPayloadReader.read(objectMapper, payload, SettlementCancelledEvent.class);
+        com.payment.common.messaging.EventPayloadReader.require(event.getSettlementId() != null && event.getSettlementId() > 0);
         log.info("Received SettlementCancelledEvent: settlementId={}", event.getSettlementId());
 
         spendingRecordRepository.findByTypeAndSourceId(SpendingType.SETTLEMENT, event.getSettlementId())

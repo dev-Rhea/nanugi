@@ -9,8 +9,8 @@ import java.util.List;
 public record BatchPaymentRequest(
     @NotNull Long groupBuyId,
     @NotBlank String productName,
-    @NotNull @Positive BigDecimal pricePerPerson,
-    @NotNull List<ParticipantPaymentInfo> participants
+    @com.payment.common.validation.WonAmount BigDecimal pricePerPerson,
+    @NotNull @jakarta.validation.constraints.NotEmpty @jakarta.validation.Valid List<ParticipantPaymentInfo> participants
 ) {
     public record ParticipantPaymentInfo(
         @NotNull Long participantId,

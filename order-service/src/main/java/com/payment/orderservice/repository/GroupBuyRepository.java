@@ -11,6 +11,10 @@ import org.springframework.data.repository.query.Param;
 
 public interface GroupBuyRepository extends JpaRepository<GroupBuy, Long> {
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT g FROM GroupBuy g WHERE g.id = :id")
+    Optional<GroupBuy> findByIdForUpdate(@Param("id") Long id);
+
     List<GroupBuy> findByHost_IdOrderByCreatedAtDesc(Long hostId);
 
     List<GroupBuy> findByStatus(GroupBuyStatus status);

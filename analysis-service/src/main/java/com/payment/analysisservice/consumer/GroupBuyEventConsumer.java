@@ -18,12 +18,18 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class GroupBuyEventConsumer {
 
+    private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
     private final SpendingRecordRepository spendingRecordRepository;
     private final SpendingAggregationService aggregationService;
 
     @Transactional
     @KafkaListener(topics = "group-buy-completed", groupId = "analysis-service-group")
-    public void handleGroupBuyCompleted(GroupBuyCompletedEvent event) {
+    public void handleGroupBuyCompleted(String payload) {
+        var event = com.payment.common.messaging.EventPayloadReader.read(objectMapper, payload, GroupBuyCompletedEvent.class);
+        com.payment.common.messaging.EventPayloadReader.require(event.getGroupBuyId() != null && event.getGroupBuyId() > 0 && event.getHostId() != null && event.getHostId() > 0 && event.getCompletedAt() != null
+            && event.getProductName() != null && !event.getProductName().isBlank()
+            && event.getProductPrice() != null && event.getProductPrice() > 0
+            && event.getPricePerPerson() != null && event.getPricePerPerson() >= 0 && event.getParticipantCount() > 0);
         log.info("Received GroupBuyCompletedEvent: groupBuyId={}", event.getGroupBuyId());
 
         spendingRecordRepository.findByTypeAndSourceId(SpendingType.GROUP_BUY, event.getGroupBuyId())
@@ -54,7 +60,9 @@ public class GroupBuyEventConsumer {
 
     @Transactional
     @KafkaListener(topics = "group-buy-cancelled", groupId = "analysis-service-group")
-    public void handleGroupBuyCancelled(GroupBuyCancelledEvent event) {
+    public void handleGroupBuyCancelled(String payload) {
+        var event = com.payment.common.messaging.EventPayloadReader.read(objectMapper, payload, GroupBuyCancelledEvent.class);
+        com.payment.common.messaging.EventPayloadReader.require(event.getGroupBuyId() != null && event.getGroupBuyId() > 0);
         log.info("Received GroupBuyCancelledEvent: groupBuyId={}", event.getGroupBuyId());
 
         spendingRecordRepository.findByTypeAndSourceId(SpendingType.GROUP_BUY, event.getGroupBuyId())

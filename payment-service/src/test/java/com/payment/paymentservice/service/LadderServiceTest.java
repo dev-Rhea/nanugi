@@ -147,6 +147,19 @@ class LadderServiceTest {
         assertThat(response).isNotNull();
     }
 
+    @Test
+    void publicShareTokenReturnsTheSamePersistedSeedAndOrder() {
+        Settlement settlement=settlementOf(10000,3);
+        when(settlementRepository.findByShareToken("public-share")).thenReturn(Optional.of(settlement));
+        var result=com.payment.common.domain.LadderResult.builder().settlement(settlement).remainder(BigDecimal.ONE)
+            .winnerUuids("uuid-0").ladderSeed(42L).ladderStructure("{\"shuffledOrder\":[\"uuid-0\",\"uuid-1\",\"uuid-2\"]}").build();
+        when(ladderResultRepository.findBySettlementId(10L)).thenReturn(Optional.of(result));
+        var response=service.getByShareToken("public-share");
+        assertThat(response.getLadderSeed()).isEqualTo(42L);
+        assertThat(response.getLadderStructure()).contains("shuffledOrder");
+        assertThatThrownBy(()->service.getByShareToken("unknown")).isInstanceOf(CustomException.class);
+    }
+
     private Settlement settlementOf(long totalAmount, int participantCount) {
         Settlement settlement = Settlement.builder()
             .title("테스트 정산")

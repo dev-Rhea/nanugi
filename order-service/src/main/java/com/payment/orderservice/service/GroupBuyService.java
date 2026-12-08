@@ -37,6 +37,9 @@ public class GroupBuyService {
     private final MemberRepository memberRepository;
     private final ProductServiceClient productServiceClient;
     private final OrderEventPublisher eventPublisher;
+    private final ParticipantAccessService participantAccess;
+    private final com.payment.orderservice.client.PaymentServiceClient paymentServiceClient;
+    @Value("${internal.service-key:}") private String internalServiceKey;
 
     @Value("${app.base-url:http://localhost:3000}")
     private String baseUrl;
@@ -89,6 +92,8 @@ public class GroupBuyService {
         if (productPrice == null || productPrice.compareTo(java.math.BigDecimal.ZERO) <= 0) {
             throw new CustomException(CustomErrorCode.INVALID_REQUEST);
         }
+
+        com.payment.common.validation.WonAmounts.require(productPrice);
 
         // 모집 설정 검증
         if (request.getMinParticipants() < 1) {
@@ -181,6 +186,7 @@ public class GroupBuyService {
             throw new CustomException(CustomErrorCode.INVALID_REQUEST);
         }
 
+        com.payment.common.validation.WonAmounts.require(productPrice);
         groupBuy.updateProductInfo(productName, productPrice, productImageUrl, productDescription);
 
         return GroupBuyResponse.fromWithoutParticipants(groupBuy);
@@ -218,7 +224,7 @@ public class GroupBuyService {
      */
     @Transactional
     public GroupBuyResponse cancelGroupBuy(Long groupBuyId, Long memberId) {
-        GroupBuy groupBuy = groupBuyRepository.findById(groupBuyId)
+        GroupBuy groupBuy = groupBuyRepository.findByIdForUpdate(groupBuyId)
             .orElseThrow(() -> new CustomException(CustomErrorCode.NOT_FOUND));
 
         if (!groupBuy.getHost().getId().equals(memberId)) {
@@ -226,7 +232,7 @@ public class GroupBuyService {
         }
 
         GroupBuyStatus currentStatus = groupBuy.getStatus();
-        if (currentStatus != GroupBuyStatus.RECRUITING && currentStatus != GroupBuyStatus.CONFIRMED) {
+        if (currentStatus != GroupBuyStatus.RECRUITING) {
             throw new CustomException(CustomErrorCode.INVALID_REQUEST);
         }
 
@@ -260,6 +266,8 @@ public class GroupBuyService {
      */
     @Transactional
     public GroupBuyParticipantResponse joinGroupBuy(String shareToken, Long memberId, JoinGroupBuyRequest request) {
+        if (request.getKakaoUuid() == null || request.getKakaoUuid().isBlank() || request.getNickname() == null || request.getNickname().isBlank())
+            throw new CustomException(CustomErrorCode.INVALID_REQUEST);
         GroupBuy groupBuy = groupBuyRepository.findByShareTokenWithParticipants(shareToken)
             .orElseThrow(() -> new CustomException(CustomErrorCode.NOT_FOUND));
 
@@ -289,6 +297,7 @@ public class GroupBuyService {
             .nickname(request.getNickname())
             .build();
 
+        String accessToken = participantAccess.issue(participant);
         participantRepository.save(participant);
         groupBuy.addParticipant(participant);
 
@@ -297,14 +306,14 @@ public class GroupBuyService {
 
         checkMinParticipantsReached(groupBuy);
 
-        return GroupBuyParticipantResponse.from(participant);
+        return GroupBuyParticipantResponse.from(participant, accessToken);
     }
 
     /**
      * 공동구매 참여 취소
      */
     @Transactional
-    public void leaveGroupBuy(String shareToken, String kakaoUuid) {
+    public void leaveGroupBuy(String shareToken, String kakaoUuid, Long memberId, String accessToken) {
         GroupBuy groupBuy = groupBuyRepository.findByShareTokenWithParticipants(shareToken)
             .orElseThrow(() -> new CustomException(CustomErrorCode.NOT_FOUND));
 
@@ -315,6 +324,8 @@ public class GroupBuyService {
         GroupBuyParticipant participant = participantRepository
             .findByGroupBuyIdAndKakaoUuid(groupBuy.getId(), kakaoUuid)
             .orElseThrow(() -> new CustomException(CustomErrorCode.NOT_FOUND));
+
+        participantAccess.require(participant, memberId, accessToken);
 
         if (participant.isBillingKeyRegistered()) {
             throw new CustomException(CustomErrorCode.INVALID_REQUEST);
@@ -329,7 +340,7 @@ public class GroupBuyService {
      */
     @Transactional
     public GroupBuyParticipantResponse registerBillingKey(String shareToken, String kakaoUuid,
-                                                           RegisterBillingKeyRequest request) {
+                                                           RegisterBillingKeyRequest request, Long memberId, String accessToken) {
         GroupBuy groupBuy = groupBuyRepository.findByShareTokenWithParticipants(shareToken)
             .orElseThrow(() -> new CustomException(CustomErrorCode.NOT_FOUND));
 
@@ -342,15 +353,26 @@ public class GroupBuyService {
             .findByGroupBuyIdAndKakaoUuid(groupBuy.getId(), kakaoUuid)
             .orElseThrow(() -> new CustomException(CustomErrorCode.NOT_FOUND));
 
+        participantAccess.require(participant, memberId, accessToken);
+
         if (participant.isBillingKeyRegistered()) {
             throw new CustomException(CustomErrorCode.INVALID_REQUEST);
         }
 
-        participant.registerBillingKey(
-            request.getBillingKey(),
-            request.getCardCompany(),
-            request.getCardNumberMasked()
-        );
+        if (request.getAuthKey() == null || request.getAuthKey().isBlank() || request.getCustomerKey() == null
+            || request.getCustomerKey().length() < 22 || request.getCustomerKey().length() > 255 || internalServiceKey.isBlank())
+            throw new CustomException(CustomErrorCode.INVALID_REQUEST);
+        com.payment.common.dto.BillingRegistrationResult issued;
+        try {
+            issued = paymentServiceClient.issueBillingKey(internalServiceKey,
+                new com.payment.common.dto.BillingAuthorizationRequest(request.getAuthKey(), request.getCustomerKey()));
+        } catch (Exception e) {
+            // Feign 예외에는 내부 발급 응답의 빌링키가 실릴 수 있어 원문을 전파하지 않는다.
+            throw new CustomException(CustomErrorCode.SERVICE_UNAVAILABLE, "결제수단 등록에 실패했습니다. 인증을 다시 진행해 주세요");
+        }
+        if (issued == null || issued.billingKey() == null || issued.billingKey().isBlank()
+            || !request.getCustomerKey().equals(issued.customerKey())) throw new CustomException(CustomErrorCode.INVALID_REQUEST);
+        participant.registerBillingKey(issued.billingKey(), issued.customerKey(), issued.cardCompany(), issued.cardNumberMasked());
 
         return GroupBuyParticipantResponse.from(participant);
     }
@@ -377,7 +399,7 @@ public class GroupBuyService {
      */
     @Transactional
     public GroupBuyResponse confirmRecruitment(Long groupBuyId, Long memberId) {
-        GroupBuy groupBuy = groupBuyRepository.findByIdWithParticipants(groupBuyId)
+        GroupBuy groupBuy = groupBuyRepository.findByIdForUpdate(groupBuyId)
             .orElseThrow(() -> new CustomException(CustomErrorCode.NOT_FOUND));
 
         if (!groupBuy.getHost().getId().equals(memberId)) {
@@ -398,6 +420,7 @@ public class GroupBuyService {
             throw new CustomException(CustomErrorCode.INVALID_REQUEST);
         }
 
+        com.payment.common.validation.WonAmounts.require(groupBuy.getProductPrice());
         groupBuy.updateStatus(GroupBuyStatus.CONFIRMED);
 
         // 결제 요청 이벤트 발행

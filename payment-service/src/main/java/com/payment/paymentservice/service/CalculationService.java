@@ -20,6 +20,7 @@ public class CalculationService {
      * 사다리 실행 전 임시 금액 표시용
      */
     public void calculateAmounts(Settlement settlement) {
+        validate(settlement);
         List<SettlementParticipant> participants = settlement.getParticipants();
         if (participants.isEmpty()) {
             return;
@@ -46,6 +47,7 @@ public class CalculationService {
      * 나머지 계산
      */
     public BigDecimal calculateRemainder(Settlement settlement) {
+        validate(settlement);
         List<SettlementParticipant> participants = settlement.getParticipants();
         if (participants.isEmpty()) {
             return BigDecimal.ZERO;
@@ -69,6 +71,7 @@ public class CalculationService {
      * @param remainder 나머지 금액
      */
     public void applyLadderResult(Settlement settlement, List<String> orderedUuids, BigDecimal remainder) {
+        validate(settlement);
         List<SettlementParticipant> participants = settlement.getParticipants();
         if (participants.isEmpty()) {
             return;
@@ -79,6 +82,12 @@ public class CalculationService {
         BigDecimal baseAmount = totalAmount.divide(
             BigDecimal.valueOf(participantCount), 0, RoundingMode.DOWN);
 
+        if (orderedUuids == null || orderedUuids.size() != participants.size()
+            || new java.util.HashSet<>(orderedUuids).size() != participants.size()
+            || !new java.util.HashSet<>(orderedUuids).equals(participants.stream().map(SettlementParticipant::getKakaoUuid).collect(java.util.stream.Collectors.toSet()))
+            || remainder == null || remainder.compareTo(calculateRemainder(settlement)) != 0)
+            throw new com.payment.common.exception.CustomException(com.payment.common.exception.CustomErrorCode.INVALID_REQUEST);
+
         // 나머지가 없으면 모두 동일 금액
         if (remainder.compareTo(BigDecimal.ZERO) <= 0) {
             for (SettlementParticipant participant : participants) {
@@ -88,7 +97,7 @@ public class CalculationService {
         }
 
         // 나머지 분배: 사다리 순서대로 앞에서부터 1원씩 추가
-        int remainderInt = remainder.intValue();
+        int remainderInt = remainder.intValueExact();
         Map<String, Integer> extraMap = new java.util.HashMap<>();
 
         for (int i = 0; i < orderedUuids.size(); i++) {
@@ -105,5 +114,11 @@ public class CalculationService {
 
         log.info("Applied ladder result to settlement {}: baseAmount={}, remainder={}, distribution={}",
             settlement.getId(), baseAmount, remainder, extraMap);
+    }
+    private void validate(Settlement settlement) {
+        com.payment.common.validation.WonAmounts.require(settlement.getTotalAmount());
+        java.util.Set<String> seen=new java.util.HashSet<>();
+        for(var person:settlement.getParticipants()) if(person.getKakaoUuid()==null||person.getKakaoUuid().isBlank()||!seen.add(person.getKakaoUuid()))
+            throw new com.payment.common.exception.CustomException(com.payment.common.exception.CustomErrorCode.INVALID_REQUEST,"참가자 식별자는 비어 있거나 중복될 수 없습니다.");
     }
 }

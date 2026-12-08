@@ -24,6 +24,7 @@ class KakaoAlimTalkServiceTest {
     final KakaoAlimTalkService service = new KakaoAlimTalkService(kakao, auth, templates, logs, mapper, deduplicator);
 
     KakaoAlimTalkServiceTest() {
+        when(logs.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
         when(deduplicator.claim(anyString(), anyString())).thenAnswer(i ->
             new NotificationDeduplicator.Claim(NotificationDeduplicator.State.ACQUIRED, i.getArgument(1), "owner"));
         ReflectionTestUtils.setField(service, "internalServiceKey", "test");
@@ -41,6 +42,10 @@ class KakaoAlimTalkServiceTest {
         when(auth.getKakaoToken("test", 2L)).thenThrow(new IllegalStateException("unavailable"));
         assertThatThrownBy(() -> service.sendSettlementRequest(event())).isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(kakao);
+        var row = org.mockito.ArgumentCaptor.forClass(com.payment.notificationservice.domain.NotificationLog.class);
+        verify(logs).save(row.capture());
+        assertThat(row.getValue().getEventId()).isEqualTo("event-1");
+        assertThat(row.getValue().getStatus()).isEqualTo(com.payment.notificationservice.domain.NotificationLog.NotificationStatus.FAILED);
     }
 
     @Test void kakaoFailureMustNotBeAcknowledgedAsSuccess() {
@@ -77,5 +82,26 @@ class KakaoAlimTalkServiceTest {
         assertThat(content.path("description").asText()).contains("10,000", "카카오뱅크", "123456789", "안내문");
         assertThat(content.path("link").path("web_url").asText()).isEqualTo("https://nanugi.example/settlement/share-token");
         verify(kakao, times(2)).sendToFriends(eq("Bearer token"), eq("[\"b\"]"), anyString());
+    }
+    @Test void deliveryRetryUpdatesTheSameRowAndClearsFailure() {
+        var entry = com.payment.notificationservice.domain.NotificationLog.builder().eventId("event-1").settlementId(1L)
+            .recipientUuid("friend").type(com.payment.notificationservice.domain.NotificationLog.NotificationType.SETTLEMENT_REQUEST).build();
+        entry.markFailed("previous failure");
+        when(logs.findByEventIdAndRecipientUuid("event-1","friend")).thenReturn(java.util.Optional.of(entry));
+        when(auth.getKakaoToken("test",2L)).thenReturn(new MemberTokenResponse(2L,"token"));
+        when(kakao.sendToFriends(anyString(),anyString(),anyString())).thenReturn(new KakaoMessageResponse(0,List.of("friend")));
+        service.sendSettlementRequest(event());
+        service.sendSettlementRequest(event());
+        assertThat(entry.getStatus()).isEqualTo(com.payment.notificationservice.domain.NotificationLog.NotificationStatus.SENT);
+        assertThat(entry.getErrorMessage()).isNull();
+        verify(kakao,times(1)).sendToFriends(anyString(),anyString(),anyString());
+    }
+    @Test void alreadyDeliveredEventDoesNotNeedHostTokenForRedelivery() {
+        var entry=com.payment.notificationservice.domain.NotificationLog.builder().eventId("event-1").settlementId(1L)
+            .recipientUuid("friend").type(com.payment.notificationservice.domain.NotificationLog.NotificationType.SETTLEMENT_REQUEST).build();
+        entry.markSent();
+        when(logs.findByEventIdAndRecipientUuid("event-1","friend")).thenReturn(java.util.Optional.of(entry));
+        assertThatCode(()->service.sendSettlementRequest(event())).doesNotThrowAnyException();
+        verifyNoInteractions(auth,kakao,deduplicator);
     }
 }

@@ -51,3 +51,6 @@ internal:
 notification:
   processing-lease: 60s
 
+
+jwt:
+  secret: ${JWT_SECRET}

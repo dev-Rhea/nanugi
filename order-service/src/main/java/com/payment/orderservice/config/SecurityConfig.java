@@ -24,7 +24,10 @@ public class SecurityConfig {
             .csrf(AbstractHttpConfigurer::disable)
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/api/public/**").permitAll()
+                .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/group-buys/public/{shareToken}").permitAll()
+                .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/group-buys/public/{shareToken}/join", "/api/group-buys/public/{shareToken}/billing-key", "/api/group-buys/public/{shareToken}/shipping-info").permitAll()
+                .requestMatchers(org.springframework.http.HttpMethod.DELETE, "/api/group-buys/public/{shareToken}/leave").permitAll()
+                .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers("/actuator/**").permitAll()
                 .anyRequest().authenticated()
             )

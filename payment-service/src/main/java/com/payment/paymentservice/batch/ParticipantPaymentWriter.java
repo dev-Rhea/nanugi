@@ -19,12 +19,23 @@ public class ParticipantPaymentWriter implements ItemWriter<PaymentBatchItem> {
 
     private final PaymentBatchItemRepository batchItemRepository;
     private final PaymentEventPublisher eventPublisher;
+    private final com.payment.paymentservice.repository.GroupBuyParticipantRepository participants;
+    private final com.payment.paymentservice.event.BatchCompletionPublisher completion;
 
     @Override
     public void write(Chunk<? extends PaymentBatchItem> chunk) {
         log.info("Writing chunk of {} payment items", chunk.getItems().size());
 
         for (PaymentBatchItem item : chunk.getItems()) {
+            var participant = participants.findByIdAndGroupBuy_Id(item.getParticipantId(), item.getGroupBuyId())
+                .orElseThrow(() -> new com.payment.common.exception.CustomException(com.payment.common.exception.CustomErrorCode.INVALID_REQUEST));
+            var status = participant.getPaymentStatus();
+            // 늦게 도착한 실패나 과거 성공이 결제 완료/환불 상태를 되돌리지 않는다.
+            if (status != com.payment.common.domain.GroupBuyParticipant.ParticipantPaymentStatus.PAID
+                && status != com.payment.common.domain.GroupBuyParticipant.ParticipantPaymentStatus.REFUNDED) {
+                if (item.isSuccessful()) participant.markPaymentSuccess(item.getAmount(), item.getPaymentKey(), item.getReceiptUrl());
+                else participant.markPaymentFailed();
+            }
             batchItemRepository.save(item);
 
             if (item.isSuccessful()) {
@@ -33,5 +44,7 @@ public class ParticipantPaymentWriter implements ItemWriter<PaymentBatchItem> {
                 eventPublisher.publishPaymentFailed(item);
             }
         }
+        batchItemRepository.flush();
+        chunk.getItems().stream().map(PaymentBatchItem::getGroupBuyId).distinct().forEach(completion::enqueueIfComplete);
     }
 }

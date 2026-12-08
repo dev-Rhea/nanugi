@@ -49,8 +49,14 @@ class OutboxAtomicityTest {
     @Autowired
     private TransactionTemplate transactionTemplate;
 
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    private com.payment.paymentservice.repository.GroupBuyParticipantRepository sharedParticipants;
+
     @BeforeEach
     void setUp() {
+        org.mockito.Mockito.when(sharedParticipants.findByIdAndGroupBuy_Id(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyLong()))
+            .thenAnswer(call -> java.util.Optional.of(com.payment.common.domain.GroupBuyParticipant.builder()
+                .nickname("participant").kakaoUuid("uuid").build()));
         outboxRepository.deleteAll();
         batchItemRepository.deleteAll();
     }

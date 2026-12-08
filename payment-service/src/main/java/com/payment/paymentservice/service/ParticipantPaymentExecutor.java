@@ -19,11 +19,18 @@ import org.springframework.stereotype.Component;
 public class ParticipantPaymentExecutor {
 
     private final PaymentGateway paymentGateway;
+    private final com.payment.paymentservice.repository.GroupBuyParticipantRepository participants;
 
-    @DistributedLock(key = "'payment:' + #groupBuyId + ':' + #participantId")
+    @DistributedLock(key = "'payment:' + #groupBuyId + ':' + #participantId", leaseTime = 60)
     public PaymentResult executeParticipantPayment(Long groupBuyId, Long participantId,
                                                      String billingKey, String orderId,
                                                      BigDecimal amount, String orderName) {
-        return paymentGateway.processPayment(billingKey, orderId, amount, orderName);
+        var participant = participants.findById(participantId)
+            .filter(p -> p.getGroupBuy().getId().equals(groupBuyId))
+            .orElseThrow(() -> new com.payment.common.exception.CustomException(com.payment.common.exception.CustomErrorCode.INVALID_REQUEST));
+        if (participant.getGroupBuy().getStatus() != com.payment.common.domain.GroupBuyStatus.CONFIRMED)
+            throw new com.payment.common.exception.CustomException(com.payment.common.exception.CustomErrorCode.INVALID_REQUEST,
+                "모집 확정 상태의 공동구매만 결제할 수 있습니다");
+        return paymentGateway.processPayment(billingKey, participant.getBillingCustomerKey(), orderId, amount, orderName);
     }
 }

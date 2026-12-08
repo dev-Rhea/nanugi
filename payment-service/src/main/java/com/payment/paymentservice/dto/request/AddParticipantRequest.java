@@ -7,6 +7,8 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 public class AddParticipantRequest {
 
+    @jakarta.validation.constraints.NotBlank
     private String kakaoUuid;
+    @jakarta.validation.constraints.NotBlank
     private String nickname;
 }

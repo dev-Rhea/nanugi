@@ -35,6 +35,11 @@ public class MockPaymentGateway implements PaymentGateway {
     }
 
     @Override
+    public com.payment.common.dto.BillingRegistrationResult issueBillingKey(String authKey, String customerKey) {
+        return new com.payment.common.dto.BillingRegistrationResult("MOCK_" + UUID.randomUUID(), customerKey, "MOCK", "****-****-****-1234");
+    }
+
+    @Override
     public PaymentResult cancelPayment(String paymentKey, String cancelReason) {
         log.info("Mock payment cancellation: paymentKey={}, reason={}", paymentKey, cancelReason);
 
